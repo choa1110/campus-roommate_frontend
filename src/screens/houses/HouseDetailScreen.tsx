@@ -98,6 +98,42 @@ export default function HouseDetailScreen() {
     }
   }
 
+  const handleContact = async () => {
+    console.log('1. 버튼이 눌렸습니다!');
+
+    if (!user) {
+      Alert.alert('알림', '로그인 후 이용 가능합니다.')
+      return
+    }
+    const sellerId = listing?.userId; 
+    console.log('2. 현재 로그인 유저 ID:', user.id, '작성자 ID:', sellerId);
+
+    if (user.id === listing?.userId) {
+      Alert.alert('알림', '자신이 올린 매물에는 연락할 수 없습니다.')
+      return
+    }
+
+    try {
+      console.log('3. 백엔드로 방 생성 요청 보냄!');
+      const reqData = {
+        postId: listing?.id,
+        postType: 'HOUSE',
+        sellerId: listing?.userId,
+      }
+      const res = await api.post('/api/chats/room', reqData)
+      const roomId = res.data
+      console.log('4. 방 생성 성공! 방 번호:', res.data);
+      // 2. 받아온 방 번호를 들고 채팅방 화면으로 이동!
+      navigation.navigate('ChatRoom', { 
+        roomId: roomId, 
+        roomTitle: listing?.title // 채팅방 상단에 띄워줄 제목
+      })
+    } catch (error) {
+      console.error('채팅방 입장 실패:', error)
+      Alert.alert('오류', '채팅방에 입장할 수 없습니다.')
+    }
+  }
+
   if (!listing) {
     return (
       <View style={styles.loadingContainer}>
@@ -191,7 +227,7 @@ return (
           <Text style={styles.likeCount}>{likeCount}</Text>
         </TouchableOpacity>
         
-        <TouchableOpacity style={styles.contactBtn} activeOpacity={0.8}>
+        <TouchableOpacity style={styles.contactBtn} activeOpacity={0.8} onPress={handleContact}>
           <Text style={styles.contactBtnText}>작성자에게 연락하기</Text>
         </TouchableOpacity>
       </View>

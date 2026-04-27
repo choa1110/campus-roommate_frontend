@@ -3,6 +3,7 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack'
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs'
 import { Ionicons } from '@expo/vector-icons'
 import { ActivityIndicator, View } from 'react-native'
+import * as Linking from 'expo-linking'
 
 import { useAuth } from '../contexts/AuthContext'
 
@@ -23,6 +24,8 @@ import FreeListScreen from '../screens/free/FreeListScreen'
 import FreeDetailScreen from '../screens/free/FreeDetailScreen'
 import FreeCreateScreen from '../screens/free/FreeCreateScreen'
 
+import ChatRoomScreen from '../screens/ChatRoomScreen'
+import ChatListScreen from '../screens/chat/ChatListScreen'
 import MyPostsScreen from '../screens/MyPostsScreen'
 
 const COLORS = {
@@ -34,6 +37,7 @@ const COLORS = {
 export type RootStackParamList = {
   Login: undefined
   Main: undefined
+  ChatRoom: { roomId: number; roomTitle?: string }
 }
 
 export type HomeStackParamList = {
@@ -48,6 +52,7 @@ export type HouseStackParamList = {
   HouseList: undefined
   HouseDetail: { id: number }
   HouseCreate: undefined
+  ChatRoom: { roomId: number; roomTitle?: string }
 }
 
 export type RoommateStackParamList = {
@@ -78,11 +83,31 @@ const HouseStack = createNativeStackNavigator<HouseStackParamList>()
 const RoommateStack = createNativeStackNavigator<RoommateStackParamList>()
 const FreeStack = createNativeStackNavigator<FreeStackParamList>()
 const ProfileStack = createNativeStackNavigator<ProfileStackParamList>()
+const ChatListStack = createNativeStackNavigator()
 
 const HEADER_OPTS = {
   headerStyle: { backgroundColor: COLORS.navy },
   headerTintColor: '#fff',
   headerTitleStyle: { fontWeight: '700' as const },
+}
+
+const linking = {
+  prefixes: [Linking.createURL('/')], 
+  config: {
+    screens: {
+      Main: '', 
+      
+      ChatRoom: {
+        path: 'chat/:roomId/:roomTitle?',
+        parse: {
+          roomId: (id: string) => Number(id),
+          roomTitle: (title: string) => decodeURIComponent(title),
+        },
+      },
+      
+      Login: 'login',
+    },
+  },
 }
 
 function HomeStackNav() {
@@ -140,6 +165,14 @@ function ProfileStackNav() {
   )
 }
 
+function ChatListStackNav() {
+  return (
+    <ChatListStack.Navigator screenOptions={HEADER_OPTS}>
+      <ChatListStack.Screen name="ChatList" component={ChatListScreen} options={{ title: '채팅 목록' }} />
+    </ChatListStack.Navigator>
+  )
+}
+
 function MainTabs() {
   return (
     <Tab.Navigator
@@ -154,6 +187,7 @@ function MainTabs() {
             매물: focused ? 'business' : 'business-outline',
             룸메이트: focused ? 'people' : 'people-outline',
             자유게시판: focused ? 'chatbubbles' : 'chatbubbles-outline',
+            채팅: focused ? 'chatbubble' : 'chatbubble-outline',
             프로필: focused ? 'person' : 'person-outline',
           }
           return <Ionicons name={icons[route.name] ?? 'ellipse'} size={size} color={color} />
@@ -164,6 +198,7 @@ function MainTabs() {
       <Tab.Screen name="매물" component={HouseStackNav} />
       <Tab.Screen name="룸메이트" component={RoommateStackNav} />
       <Tab.Screen name="자유게시판" component={FreeStackNav} />
+      <Tab.Screen name="채팅" component={ChatListStackNav} />
       <Tab.Screen name="프로필" component={ProfileStackNav} options={{ headerShown: false }} />
     </Tab.Navigator>
   )
@@ -181,10 +216,21 @@ export default function AppNavigator() {
   }
 
   return (
-    <NavigationContainer>
+    <NavigationContainer linking={linking}>
       <RootStack.Navigator screenOptions={{ headerShown: false }}>
         {user ? (
-          <RootStack.Screen name="Main" component={MainTabs} />
+          <>
+            <RootStack.Screen name="Main" component={MainTabs} />
+            <RootStack.Screen 
+              name="ChatRoom" 
+              component={ChatRoomScreen} 
+              options={{ 
+                headerShown: true,
+                title: '채팅',
+                ...HEADER_OPTS
+              }} 
+            />
+          </>
         ) : (
           <RootStack.Screen name="Login" component={LoginScreen} />
         )}

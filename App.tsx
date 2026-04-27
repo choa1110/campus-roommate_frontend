@@ -3,6 +3,10 @@ import { StatusBar, View, Text } from 'react-native'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
 import { AuthProvider } from './src/contexts/AuthContext'
 import AppNavigator from './src/navigation/AppNavigator'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { initDB } from './src/database/db';
+import React, { useEffect } from 'react';
+const queryClient = new QueryClient();
 
 class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
   state = { error: null }
@@ -25,14 +29,20 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | 
 }
 
 export default function App() {
+  useEffect(() => {
+    initDB();
+  }, []);
+
   return (
     <ErrorBoundary>
-      <SafeAreaProvider>
-        <AuthProvider>
-          <AppNavigator />
-          <StatusBar barStyle="light-content" />
-        </AuthProvider>
-      </SafeAreaProvider>
+      <QueryClientProvider client={queryClient}>
+        <SafeAreaProvider>
+          <AuthProvider>
+            <AppNavigator />
+            <StatusBar barStyle="light-content" />
+          </AuthProvider>
+        </SafeAreaProvider>
+      </QueryClientProvider>
     </ErrorBoundary>
   )
 }

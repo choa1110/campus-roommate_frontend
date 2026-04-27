@@ -26,26 +26,22 @@ type NavProp = NativeStackNavigationProp<FreeStackParamList>
 
 export default function FreeListScreen() {
   const [posts, setPosts] = useState<Post[]>([])
-  const [loading, setLoading] = useState(true)         // 처음 화면 켤 때 로딩
-  const [loadingMore, setLoadingMore] = useState(false) // 밑으로 스크롤 할 때 로딩
-  const [hasNextPage, setHasNextPage] = useState(true)  // 다음 페이지가 더 있는지 여부
+  const [loading, setLoading] = useState(true)
+  const [loadingMore, setLoadingMore] = useState(false)
+  const [hasNextPage, setHasNextPage] = useState(true) 
 
   const { user } = useAuth()
   const navigation = useNavigation<NavProp>()
 
-  // ✅ 데이터를 불러오는 핵심 함수 (첫 로딩 vs 스크롤 로딩을 구분합니다)
   const fetchPosts = async (isLoadMore = false) => {
-    // 더 이상 불러올 데이터가 없거나, 이미 불러오는 중이면 무시!
     if (isLoadMore && (!hasNextPage || loadingMore)) return;
 
     try {
       if (isLoadMore) setLoadingMore(true)
       else setLoading(true)
 
-      // 스크롤 로딩이라면, 현재 화면에 있는 가장 마지막 글의 id를 찾습니다 (커서)
       const lastId = isLoadMore && posts.length > 0 ? posts[posts.length - 1].id : null
       
-      // 커서가 있으면 주소에 붙여서 다음 10개를 요청합니다!
       const url = lastId 
         ? `/api/free-posts?cursor=${lastId}&size=10` 
         : `/api/free-posts?size=10`
@@ -53,18 +49,15 @@ export default function FreeListScreen() {
       const res = await api.get(url)
       const newData = res.data
 
-      // 백엔드에서 10개보다 적게 줬다면? -> 아, 이게 진짜 마지막이구나!
       if (newData.length < 10) {
         setHasNextPage(false)
       }
 
       if (isLoadMore) {
-        // 기존 데이터 밑에 새로운 데이터를 찰싹 이어 붙입니다!
         setPosts((prev) => [...prev, ...newData])
       } else {
-        // 첫 로딩이면 그냥 덮어씌웁니다.
         setPosts(newData)
-        setHasNextPage(newData.length === 10) // 딱 10개면 다음 페이지가 있을 확률이 높음
+        setHasNextPage(newData.length === 10)
       }
     } catch (error) {
       console.error("데이터 불러오기 실패:", error)
@@ -74,14 +67,12 @@ export default function FreeListScreen() {
     }
   }
 
-  // 화면에 포커스가 올 때마다 무조건 첫 페이지로 초기화!
   useFocusEffect(
     useCallback(() => {
       fetchPosts(false)
     }, [])
   )
 
-  // 밑바닥에서 뺑글뺑글 도는 로딩 스피너
   const renderFooter = () => {
     if (!loadingMore) return <View style={{ height: 20 }} />
     return <ActivityIndicator size="small" color={COLORS.navy} style={{ marginVertical: 20 }} />
@@ -90,7 +81,6 @@ export default function FreeListScreen() {
   return (
     <View style={styles.container}>
       <View style={styles.headerRow}>
-        {/* 더미 데이터가 많아질 테니 총 개수 텍스트는 빼거나 유지해도 됩니다 */}
         <Text style={styles.countText}>자유게시판</Text>
         <TouchableOpacity
           style={[styles.createBtn, !user && styles.createBtnDisabled]}
@@ -118,13 +108,10 @@ export default function FreeListScreen() {
           data={posts}
           keyExtractor={(item) => String(item.id)}
           
-          // ✅ 핵심 1: 바닥에 닿을 즈음 발동하는 함수
           onEndReached={() => fetchPosts(true)}
           
-          // ✅ 핵심 2: 바닥에서 얼마나 떨어져 있을 때 발동할지 (0.5는 절반쯤 왔을 때 미리 로딩!)
           onEndReachedThreshold={0.5} 
           
-          // ✅ 핵심 3: 로딩 중일 때 바닥에 스피너 보여주기
           ListFooterComponent={renderFooter}
           
           ListEmptyComponent={
