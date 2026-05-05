@@ -8,14 +8,21 @@
       "developmentClient": true,
       "distribution": "internal",
       "android": {
-        "image": "ubuntu-22.04-jdk-17-ndk-r26b"
+        "env": {
+          "EAS_BUILD_GRADLE_VERSION": "8.8"
+        }
       }
     },
     "preview": {
       "distribution": "internal"
     },
     "production": {
-      "autoIncrement": true
+      "autoIncrement": true,
+      "android": {
+        "env": {
+          "EAS_BUILD_GRADLE_VERSION": "8.8"
+        }
+      }
     }
   },
   "submit": {
