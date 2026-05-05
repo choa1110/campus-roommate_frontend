@@ -1,0 +1,48 @@
+{
+  "project_info": {
+    "project_number": "671713425339",
+    "project_id": "campus-roommate-61be5",
+    "storage_bucket": "campus-roommate-61be5.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:671713425339:android:ea3e848255abe8ec6df69e",
+        "android_client_info": {
+          "package_name": "com.hyun.campusroommate"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDm_hnWJy4nTxlBMXKuvklGOLEnJj09SFs"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:671713425339:android:1807a83eaddaea966df69e",
+        "android_client_info": {
+          "package_name": "com.hyun.campusroommate"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDm_hnWJy4nTxlBMXKuvklGOLEnJj09SFs"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

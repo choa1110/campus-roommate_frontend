@@ -6,6 +6,9 @@ import AppNavigator from './src/navigation/AppNavigator'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { initDB } from './src/database/db';
 import React, { useEffect } from 'react';
+
+import messaging from '@react-native-firebase/messaging';
+
 const queryClient = new QueryClient();
 
 class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
@@ -31,6 +34,22 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | 
 export default function App() {
   useEffect(() => {
     initDB();
+
+    const requestPushPermission = async () => {
+      const authStatus = await messaging().requestPermission();
+      const enabled =
+        authStatus === messaging.AuthorizationStatus.AUTHORIZED ||
+        authStatus === messaging.AuthorizationStatus.PROVISIONAL;
+
+      if (enabled) {
+        // 구글 우체국에서 내 핸드폰 주소(토큰) 받아오기
+        const token = await messaging().getToken();
+        console.log('📱 내 핸드폰의 FCM 토큰:', token); 
+        // (나중에 여기서 백엔드 api.post('/api/users/token', { token }) 를 호출합니다!)
+      }
+    };
+
+    requestPushPermission();
   }, []);
 
   return (
