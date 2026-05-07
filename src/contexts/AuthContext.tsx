@@ -73,20 +73,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       if (tokenToUse) {
         try {
+          api.defaults.headers.common['Authorization'] = `Bearer ${tokenToUse}`;
+
           const res = await api.get(`/api/members/me`);
           setUser(res.data);
         } catch {
           console.log("토큰이 사라짐");
-          if (Platform.OS === 'web') window.sessionStorage.removeItem('token');
           await AsyncStorage.removeItem('token');
           setUser(null);
         }
       }
       setLoading(false);
     };
-
     initializeAuth();
   }, [])
+
 
   const login = async (token: string, keepLoggedIn: boolean = false) => {
     if (Platform.OS === 'web') {
@@ -100,13 +101,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
 
     try {
+      api.defaults.headers.common['Authorization'] = `Bearer ${token}`;
       const res = await api.get(`/api/members/me`);
-
+      console.log("👤 사용자 정보 로드 성공:", res.data.name);
       setUser(res.data);
-    } catch {
-      if (Platform.OS === 'web') window.sessionStorage.removeItem('token');
+    } catch(error) {
+      console.error("❌ 로그인 후 프로필 가져오기 실패:", error);
       await AsyncStorage.removeItem('token');
       setUser(null);
+      alert("로그인 세션 생성 중 오류가 발생했습니다.");
     }
   }
 

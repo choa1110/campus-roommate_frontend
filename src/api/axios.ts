@@ -2,7 +2,8 @@ import axios from 'axios'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { Platform } from 'react-native'
 
-const BACKEND_URL = 'http://localhost:8080'
+// const BACKEND_URL = 'http://localhost:8080'
+const BACKEND_URL = 'http://192.168.0.10.nip.io:8080'
 
 const api = axios.create({
   baseURL: BACKEND_URL,

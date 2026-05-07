@@ -180,7 +180,8 @@ const COLORS = {
   light: '#e8f0fb',
 }
 
-const BACKEND_URL = 'http://localhost:8080'
+// const BACKEND_URL = 'http://localhost:8080'
+const BACKEND_URL = 'http://192.168.0.10.nip.io:8080';
 
 export default function LoginScreen() {
   const { login } = useAuth()
@@ -201,6 +202,7 @@ export default function LoginScreen() {
   }, [keepLoggedIn])
 
   const handleGoogleLogin = async () => {
+    console.log("📍 [프론트] 백엔드에 보낼 리다이렉트 주소:", redirectUri);
     try {
       if (Platform.OS === 'web') {
         window.sessionStorage.setItem('keepLoggedIn', keepLoggedIn ? 'true' : 'false')
@@ -211,11 +213,15 @@ export default function LoginScreen() {
         const authUrl = `${BACKEND_URL}/oauth2/authorization/google?redirect_uri=${encodeURIComponent(redirectUri)}`
         const result = await WebBrowser.openAuthSessionAsync(authUrl, redirectUri)
         
+        console.log("🛠️ WebBrowser 결과 타입:", result.type);
         if (result.type === 'success' && result.url) {
+          console.log("🔗 수신된 전체 URL:", result.url);
           const parsed = Linking.parse(result.url)
           const token = parsed.queryParams?.token
           if (token && typeof token === 'string') {
+            console.log("⭐ [성공] login 함수를 호출합니다! 토큰:", token.substring(0, 10) + "...");
              login(token, keepLoggedIn)
+             console.log("⭐ [성공] login 함수 호출 완료!");
           }
         }
       }
