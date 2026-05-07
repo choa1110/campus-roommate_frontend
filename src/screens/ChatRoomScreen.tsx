@@ -5,7 +5,7 @@ import { Client } from '@stomp/stompjs'
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '../contexts/AuthContext'
 import { HouseStackParamList } from '../navigation/AppNavigator'
-import api from '../api/axios'
+import api, { WS_URL } from '../api/axios'
 import { saveMessage, saveMessagesBatch, getMessagesFromDB } from '../database/db'
 
 type ChatRouteProps = RouteProp<HouseStackParamList, 'ChatRoom'>
@@ -91,9 +91,7 @@ export default function ChatRoomScreen() {
     api.patch(`/api/chats/room/${roomId}/read`).catch(() => {});
 
     stompClient.current = new Client({
-      brokerURL: Platform.OS === 'web' 
-        ? 'ws://localhost:8080/ws-chat' 
-        : 'ws://10.0.2.2:8080/ws-chat',
+      brokerURL: WS_URL,
       onConnect: () => {
         stompClient.current?.subscribe(`/sub/chat/room/${roomId}`, (message) => {
           const receivedMessage = JSON.parse(message.body);

@@ -171,6 +171,7 @@ import * as Linking from 'expo-linking'
 import { useState, useEffect } from 'react' // useState 추가
 import { Ionicons } from '@expo/vector-icons'
 import { useAuth } from '../contexts/AuthContext'
+import { BACKEND_URL } from '../api/axios'
 
 WebBrowser.maybeCompleteAuthSession()
 
@@ -179,9 +180,6 @@ const COLORS = {
   blue: '#4a90d9',
   light: '#e8f0fb',
 }
-
-// const BACKEND_URL = 'http://localhost:8080'
-const BACKEND_URL = 'http://192.168.0.10.nip.io:8080';
 
 export default function LoginScreen() {
   const { login } = useAuth()

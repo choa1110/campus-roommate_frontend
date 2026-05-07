@@ -5,7 +5,7 @@ import { NativeStackNavigationProp } from '@react-navigation/native-stack'
 import { Ionicons } from '@expo/vector-icons'
 import { RootStackParamList } from '../../navigation/AppNavigator'
 import { Client } from '@stomp/stompjs'
-import api from '../../api/axios'
+import api, { WS_URL } from '../../api/axios'
 import { useAuth } from '../../contexts/AuthContext'
 
 type NavigationProp = NativeStackNavigationProp<RootStackParamList>
@@ -52,7 +52,7 @@ export default function ChatListScreen() {
     fetchChatRooms();
     
     stompClient.current = new Client({
-      brokerURL: Platform.OS === 'web' ? 'ws://localhost:8080/ws-chat' : 'ws://10.0.2.2:8080/ws-chat',
+      brokerURL: WS_URL,
       onConnect: () => {
         stompClient.current?.subscribe(`/sub/user/${user.id}/list`, () => {
           fetchChatRooms(); 

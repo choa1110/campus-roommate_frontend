@@ -1,5 +1,5 @@
 import { Component, ReactNode } from 'react'
-import { StatusBar, View, Text } from 'react-native'
+import { StatusBar, View, Text, Platform } from 'react-native'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
 import { AuthProvider } from './src/contexts/AuthContext'
 import AppNavigator from './src/navigation/AppNavigator'
@@ -36,16 +36,21 @@ export default function App() {
     initDB();
 
     const requestPushPermission = async () => {
-      const authStatus = await messaging().requestPermission();
-      const enabled =
-        authStatus === messaging.AuthorizationStatus.AUTHORIZED ||
-        authStatus === messaging.AuthorizationStatus.PROVISIONAL;
+      // Firebase Messaging은 모바일 전용이므로 웹에서는 실행하지 않음
+      if (Platform.OS === 'web') return;
 
-      if (enabled) {
-        // 구글 우체국에서 내 핸드폰 주소(토큰) 받아오기
-        const token = await messaging().getToken();
-        console.log('📱 내 핸드폰의 FCM 토큰:', token); 
-        // (나중에 여기서 백엔드 api.post('/api/users/token', { token }) 를 호출합니다!)
+      try {
+        const authStatus = await messaging().requestPermission();
+        const enabled =
+          authStatus === messaging.AuthorizationStatus.AUTHORIZED ||
+          authStatus === messaging.AuthorizationStatus.PROVISIONAL;
+
+        if (enabled) {
+          const token = await messaging().getToken();
+          console.log('📱 내 핸드폰의 FCM 토큰:', token); 
+        }
+      } catch (error) {
+        console.error('FCM 권한 요청 오류:', error);
       }
     };
 
