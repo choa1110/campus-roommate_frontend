@@ -44,7 +44,7 @@ export default function RoommateDetailScreen() {
   }, [id])
 
   const handleDelete = () => {
-    console.log("🚀 handleDelete 발동");
+    console.log("handleDelete 발동");
 
     const performDelete = async () => {
       try {
@@ -58,8 +58,8 @@ export default function RoommateDetailScreen() {
         navigation.goBack()
         
       } catch (error: any) {
-        console.error("❌ 삭제 실패 원인:", error.response?.data || error.message);
-        console.error("❌ 실패한 상태 코드:", error.response?.status);
+        console.error("삭제 실패 원인:", error.response?.data || error.message);
+        console.error("실패한 상태 코드:", error.response?.status);
 
         if (Platform.OS === 'web') {
           window.alert(`삭제에 실패했습니다. (코드: ${error.response?.status})`);
@@ -107,7 +107,7 @@ export default function RoommateDetailScreen() {
               <TouchableOpacity 
                 style={styles.editBtn} 
                 onPress={() => {
-                  console.log("🚀 [수정버튼 누름] 넘겨주는 데이터:", post);
+                  console.log("[수정버튼 누름] 넘겨주는 데이터:", post);
                   navigation.navigate('RoommateEdit', { post });
                 }} 
               >

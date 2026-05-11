@@ -45,13 +45,13 @@ export default function RoommateCreateScreen() {
         moveInDate: form.moveInDate,
         smokingOk: form.smokingOk
       };
-      console.log("🚀 [글쓰기 전송 데이터]:", payload);
+      console.log("[글쓰기 전송 데이터]:", payload);
 
       await api.post('/api/roommates', payload)
 
       navigation.goBack()
     } catch(error: any) {
-      console.error("❌ 글쓰기 에러:", error.response?.data || error.message);
+      console.error("글쓰기 에러:", error.response?.data || error.message);
       Alert.alert('오류', '글 등록에 실패했습니다.')
     } finally {
       setSubmitting(false)

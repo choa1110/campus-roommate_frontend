@@ -65,7 +65,6 @@ export default function MyPostsScreen() {
         </View>
         <Text style={styles.title} numberOfLines={1}>{item.title}</Text>
         
-        {/* 매물일 경우 월세/보증금 표시 */}
         {activeTab === '매물' && (
            <Text style={styles.price}>월 {item.rent ? item.rent / 10000 + '만' : '-'} / 보증 {item.deposit ? item.deposit / 10000 + '만' : '-'}</Text>
         )}
@@ -75,7 +74,6 @@ export default function MyPostsScreen() {
 
   return (
     <View style={styles.container}>
-      {/* 상단 탭 (룸메이트 / 자유 / 매물) */}
       <View style={styles.tabContainer}>
         {TABS.map((tab) => (
           <TouchableOpacity
@@ -88,7 +86,6 @@ export default function MyPostsScreen() {
         ))}
       </View>
 
-      {/* 리스트 영역 */}
       {loading ? (
         <ActivityIndicator size="large" color={COLORS.navy} style={{ marginTop: 40 }} />
       ) : (

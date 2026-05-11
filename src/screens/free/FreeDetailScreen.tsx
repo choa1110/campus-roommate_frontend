@@ -28,14 +28,12 @@ export default function FreeDetailScreen() {
   const [post, setPost] = useState<Post | null>(null)
 
   useEffect(() => {
-    // ✅ 주소 변경
     api.get(`/api/free-posts/${id}`)
       .then((res) => setPost(res.data))
       .catch(() => navigation.goBack())
   }, [id])
 
   const handleDelete = () => {
-    // ✅ 웹/앱 Alert 호환 코드 적용
     const performDelete = async () => {
       try {
         await api.delete(`/api/free-posts/${id}`)
@@ -65,7 +63,6 @@ export default function FreeDetailScreen() {
     )
   }
 
-  // ✅ userId 대신 writerEmail로 본인 확인
   const isOwner = user && user.email === post.writerEmail
 
   return (
@@ -89,7 +86,6 @@ export default function FreeDetailScreen() {
         </View>
       </View>
 
-      {/* 본문 */}
       <View style={styles.body}>
         <Text style={styles.bodyText}>{post.content}</Text>
       </View>

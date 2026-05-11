@@ -43,9 +43,7 @@ export default function RoommateListScreen() {
 
   return (
     <View style={styles.container}>
-      {/* 헤더 행 */}
       <View style={styles.headerRow}>
-        {/* ✅ filtered 대신 posts.length 로 바로 표시합니다 */}
         <Text style={styles.countText}>총 {posts.length}개</Text>
         <TouchableOpacity
           style={[styles.createBtn, !user && styles.createBtnDisabled]}
@@ -59,7 +57,6 @@ export default function RoommateListScreen() {
         </TouchableOpacity>
       </View>
 
-      {/* 목록 헤더 */}
       <View style={styles.listHeader}>
         <Text style={[styles.listHeaderCell, { width: 36 }]}>번호</Text>
         <Text style={[styles.listHeaderCell, { flex: 1 }]}>제목</Text>
@@ -71,7 +68,6 @@ export default function RoommateListScreen() {
         <ActivityIndicator size="large" color={COLORS.navy} style={{ marginTop: 40 }} />
       ) : (
         <FlatList
-          // ✅ 필터 기능이 사라졌으니 posts 전체를 그냥 보여줍니다.
           data={posts}
           keyExtractor={(item) => String(item.id)}
           ListEmptyComponent={
@@ -89,7 +85,6 @@ export default function RoommateListScreen() {
               >
                 <Text style={[styles.listCell, { width: 36, textAlign: 'center', color: '#9ca3af' }]}>{item.id}</Text>
                 <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                  {/* ✅ 에러가 났던 뱃지(catStyle) 부분도 완전히 제거했습니다! */}
                   <Text style={styles.postTitle} numberOfLines={1}>{item.title}</Text>
                 </View>
                 <Text style={[styles.listCell, { width: 60, textAlign: 'center', color: '#6b7280' }]} numberOfLines={1}>{item.writerName}</Text>

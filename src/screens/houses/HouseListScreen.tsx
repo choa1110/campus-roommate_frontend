@@ -77,7 +77,6 @@ export default function HouseListScreen() {
 
   return (
     <View style={styles.container}>
-      {/* 필터 탭 */}
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.filterBar} contentContainerStyle={styles.filterContent}>
         {TYPES.map((type) => (
           <TouchableOpacity
@@ -106,7 +105,6 @@ export default function HouseListScreen() {
         </View>
       </View>
 
-      {/* 등록 버튼 */}
       <View style={styles.actionRow}>
         <TouchableOpacity
           style={[styles.createBtn, !user && styles.createBtnDisabled]}
@@ -120,7 +118,6 @@ export default function HouseListScreen() {
         </TouchableOpacity>
       </View>
 
-      {/* 목록 */}
       {loading ? (
         <ActivityIndicator size="large" color={COLORS.navy} style={{ marginTop: 40 }} />
       ) : (

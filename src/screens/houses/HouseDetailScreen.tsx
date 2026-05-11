@@ -78,35 +78,32 @@ export default function HouseDetailScreen() {
       return
     }
     try {
-      // 1. 화면에 먼저 하트를 채워줍니다 (빠른 반응속도)
       const newIsLiked = !isLiked
       setIsLiked(newIsLiked)
       setLikeCount((prev) => newIsLiked ? prev + 1 : prev - 1)
 
-      // 2. 백엔드에 찜했다고 알림
       const res = await api.post(`/api/houses/${id}/like`)
       
-      // 3. 서버 결과랑 다르면 보정
       if (res.data !== newIsLiked) {
         setIsLiked(res.data)
         setLikeCount((prev) => res.data ? prev + 1 : prev - 1)
       }
     } catch (error) {
       console.error('찜하기 실패:', error)
-      setIsLiked(!isLiked) // 실패하면 원상복구
+      setIsLiked(!isLiked)
       setLikeCount((prev) => isLiked ? prev + 1 : prev - 1)
     }
   }
 
   const handleContact = async () => {
-    console.log('1. 버튼이 눌렸습니다!');
+    console.log('버튼이 눌렸습니다');
 
     if (!user) {
       Alert.alert('알림', '로그인 후 이용 가능합니다.')
       return
     }
     const sellerId = listing?.userId; 
-    console.log('2. 현재 로그인 유저 ID:', user.id, '작성자 ID:', sellerId);
+    console.log('현재 로그인 유저 ID:', user.id, '작성자 ID:', sellerId);
 
     if (user.id === listing?.userId) {
       Alert.alert('알림', '자신이 올린 매물에는 연락할 수 없습니다.')
@@ -114,7 +111,7 @@ export default function HouseDetailScreen() {
     }
 
     try {
-      console.log('3. 백엔드로 방 생성 요청 보냄!');
+      console.log('백엔드로 방 생성 요청 보냄');
       const reqData = {
         postId: listing?.id,
         postType: 'HOUSE',
@@ -123,10 +120,9 @@ export default function HouseDetailScreen() {
       const res = await api.post('/api/chats/room', reqData)
       const roomId = res.data
       console.log('4. 방 생성 성공! 방 번호:', res.data);
-      // 2. 받아온 방 번호를 들고 채팅방 화면으로 이동!
       navigation.navigate('ChatRoom', { 
         roomId: roomId, 
-        roomTitle: listing?.title // 채팅방 상단에 띄워줄 제목
+        roomTitle: listing?.title
       })
     } catch (error) {
       console.error('채팅방 입장 실패:', error)
@@ -146,10 +142,8 @@ export default function HouseDetailScreen() {
   const bannerColor = TYPE_BG_COLOR[listing.houseType] ?? COLORS.blue
 
 return (
-    // ✅ 하단 바를 붙이기 위해 전체를 View로 감쌉니다.
     <View style={styles.container}> 
       <ScrollView showsVerticalScrollIndicator={false}>
-        {/* 회원님의 기존 UI 코드 완벽 유지! */}
         <View style={[styles.banner, { backgroundColor: bannerColor }]}>
           <Text style={styles.bannerEmoji}>🏠</Text>
           {listing.houseType && (

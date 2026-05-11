@@ -54,7 +54,6 @@ export default function ProfileScreen() {
 
   return (
     <ScrollView style={styles.container} showsVerticalScrollIndicator={false}>
-      {/* 1. 상단 프로필 카드 */}
       <View style={styles.profileHeader}>
         {user.profileImageUrl ? (
           <Image source={{ uri: user.profileImageUrl }} style={styles.avatar} />
@@ -105,7 +104,6 @@ export default function ProfileScreen() {
         </View>
       </View>
 
-      {/* 4. 로그아웃 버튼 */}
       <View style={styles.footer}>
         <Text style={styles.joinDate}>가입일: {new Date(user.createdAt).toLocaleDateString('ko-KR')}</Text>
         <TouchableOpacity style={styles.logoutBtn} onPress={handleLogout} activeOpacity={0.8}>
@@ -121,7 +119,6 @@ const styles = StyleSheet.create({
   emptyContainer: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#f9fafb', gap: 12 },
   emptyText: { fontSize: 15, color: '#9ca3af' },
   
-  // 프로필 헤더
   profileHeader: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -140,12 +137,10 @@ const styles = StyleSheet.create({
   editProfileBtn: { paddingHorizontal: 12, paddingVertical: 6, backgroundColor: COLORS.gray, borderRadius: 20 },
   editProfileText: { fontSize: 12, fontWeight: '600', color: COLORS.textSub },
 
-  // 섹션 (나의 활동, 설정 등)
   section: { paddingHorizontal: 16, paddingTop: 20 },
   sectionTitle: { fontSize: 14, fontWeight: '700', color: COLORS.textSub, marginBottom: 10, marginLeft: 4 },
   menuCard: { backgroundColor: '#fff', borderRadius: 16, overflow: 'hidden', borderWidth: 1, borderColor: '#f3f4f6' },
   
-  // 메뉴 로우
   menuRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 16, backgroundColor: '#fff' },
   menuLeft: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   menuTitle: { fontSize: 15, color: COLORS.textMain, fontWeight: '500' },
@@ -153,7 +148,6 @@ const styles = StyleSheet.create({
   menuValue: { fontSize: 14, color: '#9ca3af' },
   divider: { height: 1, backgroundColor: COLORS.gray, marginHorizontal: 16 },
 
-  // 푸터 (로그아웃 영역)
   footer: { padding: 24, alignItems: 'center', marginTop: 10 },
   joinDate: { fontSize: 12, color: '#9ca3af', marginBottom: 16 },
   logoutBtn: { width: '100%', paddingVertical: 14, borderRadius: 12, backgroundColor: '#fef2f2', alignItems: 'center' },

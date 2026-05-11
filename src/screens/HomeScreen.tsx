@@ -169,7 +169,6 @@ export default function HomeScreen() {
             )}
           </View>
 
-          {/* 룸메이트 구인 */}
           <View style={styles.section}>
             <View style={styles.sectionHeader}>
               <View style={styles.sectionTitleRow}>
@@ -203,7 +202,6 @@ export default function HomeScreen() {
             </View>
           </View>
 
-          {/* 자유게시판 */}
           <View style={[styles.section, { marginBottom: 32 }]}>
             <View style={styles.sectionHeader}>
               <View style={styles.sectionTitleRow}>
@@ -229,7 +227,6 @@ export default function HomeScreen() {
                     activeOpacity={0.7}
                   >
                     <Text style={styles.boardRowTitle} numberOfLines={1}>{post.title}</Text>
-                    {/* ✅ 자유게시판은 createdAt! */}
                     <Text style={styles.boardRowDate}>{formatDate(post.createdAt)}</Text>
                   </TouchableOpacity>
                 ))
