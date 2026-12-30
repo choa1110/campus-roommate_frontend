@@ -1,0 +1,28 @@
+html,body{height:100%;margin:0}
+#root{display:flex;flex-direction:column;height:100%}
+#root:empty{display:none}
+#gate{min-height:100%;box-sizing:border-box;padding:20px;display:grid;place-items:center;background:#eff7f4;font:16px/1.6 system-ui,sans-serif;color:#142f37;word-break:keep-all}
+#gate section{box-sizing:border-box;width:min(420px,100%);padding:clamp(18px,5vw,34px);border:1px solid #d9e7e2;border-radius:24px;background:white;box-shadow:0 16px 54px #1438320d}
+#gate header{display:flex;align-items:center;justify-content:space-between;color:#087567}
+#gate header strong{font-size:22px;letter-spacing:-1px}
+#gate ol{font-size:15px;color:#405b61;margin:14px 0 22px;padding-left:22px}
+#gate li+li{margin-top:8px}
+#gate li::marker,#gate li strong{color:#09685d;font-weight:700}
+#gate span{background:#e0f4eb;padding:4px 10px;border-radius:18px;font-size:12px;font-weight:700}
+#gate svg{display:block;margin:32px auto 20px;width:100%}
+#gate h1{font-size:clamp(20px,5vw,25px);margin:0;letter-spacing:-.8px}
+#gate p{font-size:14px;color:#526b70;margin:10px 0 22px}
+#gate button{font:inherit;font-weight:700;cursor:pointer;padding:14px 8px;width:100%;border:0;border-radius:13px;background:#087567;color:white}
+#gate button:disabled{opacity:.65}
+#gate details{font-size:14px;color:#405b61;border-block:1px solid #deebe7;padding:10px 0}
+#gate summary,#gate label{cursor:pointer}
+#gate a{color:#09685d;overflow-wrap:anywhere}
+#gate label{display:flex;gap:10px;align-items:center;font-size:15px;padding:15px 0}
+#gate input{margin:0;width:20px;height:20px;accent-color:#087567}
+#gate svg{margin:16px auto;max-height:100px}
+#gate button:focus-visible{outline:3px solid #16484d;outline-offset:3px}
+#gate #status{margin:12px 0 0;min-height:22px}
+.mail{max-width:670px;margin:auto;padding:clamp(22px,6vw,60px);font:16px/1.8 system-ui,sans-serif;word-break:keep-all;overflow-wrap:anywhere;color:#233f42}
+.mail h1{font-size:clamp(24px,4vw,32px);line-height:1.4;margin:36px 0 20px}
+.mail h2{font-size:19px;margin:30px 0 8px}
+.mail a{color:#09685d;text-underline-offset:4px}

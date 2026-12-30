@@ -1,274 +1,99 @@
-import { useState } from 'react'
-import {
-  View, Text, ScrollView, TouchableOpacity, StyleSheet,
-  ActivityIndicator,
-} from 'react-native'
-import { useNavigation } from '@react-navigation/native'
-import { NativeStackNavigationProp } from '@react-navigation/native-stack'
-import { Ionicons } from '@expo/vector-icons'
-import api from '../api/axios'
+import {Announcements} from '../components/Operations'
+import {useInbox} from '../api/library'
+import {useRef,ReactNode} from 'react'
+import {useBoard,Counts} from '../api/boardLive'
+import {NewPosts,ActivityCounts} from '../components/BoardLive'
+import { View, Text, ScrollView, TouchableOpacity, ActivityIndicator, RefreshControl, useWindowDimensions } from 'react-native'
+import type { NativeStackScreenProps } from '@react-navigation/native-stack'
+import Ionicons from '@expo/vector-icons/Ionicons'
 import { useAuth } from '../contexts/AuthContext'
-import { HomeStackParamList } from '../navigation/AppNavigator'
 import ProfileSetupModal from '../components/ProfileSetupModal'
-import { useFocusEffect } from '@react-navigation/native';
-import { useCallback } from 'react';
+import { ListingCard, Skyline, color, ui } from '../components/Campus'
+import type { Listing } from '../api/discover'
+import type { HomeStackParamList } from '../navigation/AppNavigator'
 
-const COLORS = { navy: '#1d3461', blue: '#4a90d9', light: '#e8f0fb' }
+type News = {activity?:Counts; id:number; title:string; userName:string }
+type Feed = {houses?:Listing[]; people?:Listing[]; posts?:News[]}
 
-const TYPE_COLORS: Record<string, { bg: string; text: string }> = {
-  '원룸': { bg: '#dbeafe', text: '#1d4ed8' },
-  '투룸': { bg: '#d1fae5', text: '#065f46' },
-  '오피스텔': { bg: '#ede9fe', text: '#5b21b6' },
-  '아파트': { bg: '#ffedd5', text: '#9a3412' },
-  '빌라': { bg: '#ccfbf1', text: '#134e4a' },
-}
-
-const TYPE_BG: Record<string, string[]> = {
-  '원룸': [COLORS.blue, '#2d6fb5'],
-  '투룸': ['#4ade80', '#16a34a'],
-  '오피스텔': ['#a78bfa', '#7c3aed'],
-  '아파트': ['#fb923c', '#ea580c'],
-  '빌라': ['#2dd4bf', '#0d9488'],
-}
-
-function formatDate(dateStr: string) {
-  if (!dateStr) return ''
-  const d = new Date(dateStr)
-  return `${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}`
-}
-
-function formatPrice(price?: number) {
-  if (!price) return '-';
-  if (price < 10000) return `${price}만`;
-  return `${Math.floor(price / 10000)}만`;
-}
-
-type NavProp = NativeStackNavigationProp<HomeStackParamList>
-
-interface Listing {
-  id: number
-  title: string
-  houseType: string
-  rent: number
-  deposit: number
-  address: string
-  area: number
-}
-
-interface RoommatePost {
-  id: number
-  title: string
-  createdDate: string
-  writerName: string
-}
-
-interface FreePost {
-  id: number
-  title: string
-  createdAt: string
-  userName: string
-}
-
-export default function HomeScreen() {
+export default function HomeScreen({navigation}: NativeStackScreenProps<HomeStackParamList,'Home'>) {
   const { user, updateProfile } = useAuth()
-  const navigation = useNavigation<NavProp>()
-  const [listings, setListings] = useState<Listing[]>([])
-  
-  const [roommatePosts, setRoommatePosts] = useState<RoommatePost[]>([])
-  const [freePosts, setFreePosts] = useState<FreePost[]>([])
-  const [loading, setLoading] = useState(true)
-
-  const showProfileModal = user !== null && (!user.campus || !user.gender)
-
-  useFocusEffect(
-    useCallback(() => {
-      if (!user || showProfileModal) return;
-      setLoading(true);
-      const campusQuery = encodeURIComponent(user.campus || '');
-      const genderQuery = user.gender || '';
-      
-      Promise.all([
-        api.get(`/api/roommates?type=ROOMMATE&campus=${campusQuery}&gender=${genderQuery}`),
-        api.get(`/api/free-posts`),
-        api.get(`/api/houses`),
-      ]).then(([ roommateRes, freeRes, houseRes]) => {
-        setRoommatePosts(roommateRes.data.slice(0, 5))
-        setFreePosts(freeRes.data.slice(0, 5))
-        setListings(houseRes.data.slice(0, 5))
-      }).catch(console.error)
-        .finally(() => setLoading(false))
-    }, [user?.campus, showProfileModal])
-  );
-
-  return (
-    <View style={{ flex: 1 }}>
-      <ProfileSetupModal
-        visible={showProfileModal} 
-        onSubmit={async (gender, campus) => {
-          await updateProfile(gender, campus)
-        }} 
-      />
-
-      <ScrollView style={styles.container} showsVerticalScrollIndicator={false}>
-        <View style={styles.hero}>
-          <View style={styles.heroIconWrap}>
-            <Ionicons name="home" size={44} color={COLORS.navy} />
-          </View>
-          <Text style={styles.heroTitle}>UniHouse</Text>
-          <Text style={styles.heroSub}>{user?.campus ? `${user.campus} 학우들을 위한 공간` : '대학생을 위한 캠퍼스 주변 방 찾기'}</Text>
-          <Text style={styles.heroDesc}>매물 정보, 룸메이트 구하기, 자취 생활 정보까지</Text>
-        </View>
-
-        <View style={styles.content}>
-          
-          <View style={styles.section}>
-            <View style={styles.sectionHeader}>
-              <View style={styles.sectionTitleRow}>
-                <View style={[styles.accent, { backgroundColor: COLORS.navy }]} />
-                <Text style={styles.sectionTitle}>최신 매물</Text>
-              </View>
-            </View>
-
-            {loading ? (
-              <ActivityIndicator size="small" color={COLORS.navy} style={{ marginTop: 16 }} />
-            ) : listings.length === 0 ? (
-              <Text style={styles.emptyText}>등록된 매물이 없습니다.</Text>
-            ) : (
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.hScroll}>
-                {listings.map((listing) => {
-                  const colors = TYPE_BG[listing.houseType] ?? [COLORS.blue, '#1d3461']
-                  const typeColor = TYPE_COLORS[listing.houseType]
-                  return (
-                    <TouchableOpacity
-                      key={listing.id}
-                      style={styles.houseCard}
-                      onPress={() => navigation.navigate('HouseDetail', { id: listing.id })}
-                      activeOpacity={0.85}
-                    >
-                      <View style={[styles.houseCardBanner, { backgroundColor: colors[0] }]}>
-                        <Text style={styles.houseCardEmoji}>🏠</Text>
-                      </View>
-                      <View style={styles.houseCardBody}>
-                        {typeColor && (
-                          <View style={[styles.typeBadge, { backgroundColor: typeColor.bg }]}>
-                            <Text style={[styles.typeBadgeText, { color: typeColor.text }]}>{listing.houseType}</Text>
-                          </View>
-                        )}
-                        <Text style={styles.houseRent}>
-                          월 {formatPrice(listing.rent)}
-                        </Text>
-                        {listing.deposit > 0 && (
-                          <Text style={styles.houseDeposit}>보증 {Math.floor(listing.deposit / 10000)}만</Text>
-                        )}
-                        <Text style={styles.houseAddr} numberOfLines={1}>{listing.address}</Text>
-                      </View>
-                    </TouchableOpacity>
-                  )
-                })}
-              </ScrollView>
-            )}
-          </View>
-
-          <View style={styles.section}>
-            <View style={styles.sectionHeader}>
-              <View style={styles.sectionTitleRow}>
-                <View style={[styles.accent, { backgroundColor: COLORS.blue }]} />
-                <Text style={styles.sectionTitle}>룸메이트 구인</Text>
-              </View>
-            </View>
-            <View style={styles.boardCard}>
-              <View style={styles.boardHeader}>
-                <Text style={styles.boardHeaderText}>제목</Text>
-                <Text style={styles.boardHeaderDate}>날짜</Text>
-              </View>
-              {loading ? (
-                <ActivityIndicator size="small" color={COLORS.navy} style={{ margin: 12 }} />
-              ) : roommatePosts.length === 0 ? (
-                <Text style={styles.emptyText}>등록된 글이 없습니다.</Text>
-              ) : (
-                roommatePosts.map((post) => (
-                  <TouchableOpacity
-                    key={post.id}
-                    style={styles.boardRow}
-                    onPress={() => navigation.navigate('RoommateDetail', { id: post.id })}
-                    activeOpacity={0.7}
-                  >
-                    <Text style={styles.boardRowTitle} numberOfLines={1}>{post.title}</Text>
-                    {/* 룸메이트는 createdDate */}
-                    <Text style={styles.boardRowDate}>{formatDate(post.createdDate)}</Text>
-                  </TouchableOpacity>
-                ))
-              )}
-            </View>
-          </View>
-
-          <View style={[styles.section, { marginBottom: 32 }]}>
-            <View style={styles.sectionHeader}>
-              <View style={styles.sectionTitleRow}>
-                <View style={[styles.accent, { backgroundColor: COLORS.blue }]} />
-                <Text style={styles.sectionTitle}>자유게시판</Text>
-              </View>
-            </View>
-            <View style={styles.boardCard}>
-              <View style={styles.boardHeader}>
-                <Text style={styles.boardHeaderText}>제목</Text>
-                <Text style={styles.boardHeaderDate}>날짜</Text>
-              </View>
-              {loading ? (
-                <ActivityIndicator size="small" color={COLORS.navy} style={{ margin: 12 }} />
-              ) : freePosts.length === 0 ? (
-                <Text style={styles.emptyText}>등록된 글이 없습니다.</Text>
-              ) : (
-                freePosts.map((post) => (
-                  <TouchableOpacity
-                    key={post.id}
-                    style={styles.boardRow}
-                    onPress={() => navigation.navigate('FreeDetail', { id: post.id })}
-                    activeOpacity={0.7}
-                  >
-                    <Text style={styles.boardRowTitle} numberOfLines={1}>{post.title}</Text>
-                    <Text style={styles.boardRowDate}>{formatDate(post.createdAt)}</Text>
-                  </TouchableOpacity>
-                ))
-              )}
-            </View>
-          </View>
-
-        </View>
-      </ScrollView>
+  const {count,unread}=useInbox()
+  const setup = !user?.gender || !user.campus
+  const {width}=useWindowDimensions()
+  const scroll=useRef<ScrollView>(null)
+  const houses=useBoard<Listing>('houses',!setup,true)
+  const people=useBoard<Listing>('roommates',!setup,true)
+  const posts=useBoard<News>('free-posts',!setup,true)
+  const feeds=[houses,people,posts]
+  const busy=feeds.some(b=>b.loading)
+  const refresh=()=>feeds.forEach(b=>b.retry())
+  const data:Feed={
+    houses:houses.loading||houses.failed?undefined:houses.items,
+    people:people.loading||people.failed?undefined:people.items,
+    posts:posts.loading||posts.failed?undefined:posts.items
+  }
+  const tab = (name:string) => navigation.getParent()?.navigate(name)
+  function section(title:string, route:string, rows:unknown[]|undefined, children:ReactNode) {
+    return <View style={{gap:12,marginTop:9}}>
+      <View style={ui.row}>
+        <Text style={[ui.title,{flex:1}]}>{title}</Text>
+        <TouchableOpacity accessibilityLabel={title+' 전체 보기'} onPress={()=>tab(route)} style={{paddingVertical:8}}>
+          <Text style={{color:color.teal,fontWeight:'700'}}>전체 보기  ›</Text>
+        </TouchableOpacity>
+      </View>
+      {busy && !rows ? <ActivityIndicator color={color.teal}/> : !rows ?
+        <TouchableOpacity style={[ui.card,{padding:18}]} onPress={refresh}><Text style={ui.note}>불러오지 못했어요. 다시 시도하기</Text></TouchableOpacity> :
+        !rows.length ? <TouchableOpacity style={[ui.card,ui.row,{padding:19}]} onPress={()=>tab(route)}>
+          <Ionicons name="add-circle-outline" size={23} color={color.teal}/>
+          <Text style={ui.note}>{route==='매물'?'첫 매물을 등록해 보세요.':route==='룸메이트'?'어떤 룸메이트를 찾고 있나요?':'첫 이야기를 남겨 보세요.'}</Text>
+        </TouchableOpacity> : children}
     </View>
-  )
+  }
+  return <View style={ui.page}>
+    <ProfileSetupModal visible={setup} initialCampus={user?.campus} initialGender={user?.gender} onSubmit={updateProfile}/>
+    <NewPosts count={feeds.reduce((n,b)=>n+b.pending.length,0)} show={()=>{
+      feeds.forEach(b=>b.accept());scroll.current?.scrollTo({y:0,animated:true})
+    }}/>
+    <ScrollView ref={scroll} contentContainerStyle={ui.column} refreshControl={<RefreshControl refreshing={busy&&!setup} onRefresh={refresh}/>}>
+      <View style={ui.row}>
+        <TouchableOpacity style={[ui.input,ui.row,{flex:1,minHeight:48}]} onPress={()=>navigation.navigate('Search')}>
+          <Ionicons name="search-outline" size={20} color={color.teal}/><Text style={ui.note}>모든 게시판 검색</Text>
+        </TouchableOpacity>
+        <TouchableOpacity accessibilityLabel="관심 글" style={{padding:10}} onPress={()=>navigation.navigate('Bookmarks')}>
+          <Ionicons name="bookmark-outline" size={23} color={color.teal}/></TouchableOpacity>
+        <TouchableOpacity accessibilityLabel="알림 센터" style={[ui.row,{padding:9}]} onPress={()=>navigation.navigate('Inbox')}>
+          <Ionicons name="notifications-outline" size={24} color={color.teal}/>
+          {count+unread>0&&<Text style={{color:color.teal,fontWeight:'800'}}>{count+unread}</Text>}</TouchableOpacity>
+      </View>
+      <View style={{backgroundColor:'#104C49',padding:22,borderRadius:24,overflow:'hidden',minHeight:166}}>
+        {width>=355 && <Skyline/>}
+        <View style={{maxWidth:width>=355?'66%':'100%',gap:10}}>
+          <View style={[ui.row,{gap:5}]}>
+            <Ionicons name="location" color="#9CEBCB" size={15}/>
+            <Text numberOfLines={1} style={{color:'#BCF5DF',fontWeight:'700',flex:1}}>{user?.campus || '우리 학교'}</Text>
+          </View>
+          <Text style={{color:'white',fontSize:24,lineHeight:32,fontWeight:'800',letterSpacing:-0.8}}>학교 근처에서{'\n'}내 방 찾기</Text>
+          <TouchableOpacity onPress={()=>tab('매물')} style={[ui.row,{backgroundColor:'white',paddingHorizontal:13,minHeight:40,alignSelf:'flex-start',borderRadius:13}]}>
+            <Ionicons name="search" color={color.teal} size={17}/><Text style={{fontWeight:'700',color:color.teal}}>매물 검색</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+      {!setup&&<Announcements/>}
+      {section('새로 올라온 매물','매물',data.houses,
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:12}}>
+          {data.houses?.map(item=><View key={item.id} style={{width:Math.min(260,width*0.71)}}>
+            <ListingCard item={item} open={()=>navigation.navigate('HouseDetail',{id:item.id})}/>
+          </View>)}
+        </ScrollView>)}
+      {section('룸메이트를 구해요','룸메이트',data.people,data.people?.slice(0,3).map(item=>
+        <ListingCard key={item.id} roommate item={item} open={()=>navigation.navigate('RoommateDetail',{id:item.id})}/>))}
+      {section('자유게시판','자유게시판',data.posts,<View style={ui.card}>{data.posts?.map((post,i)=>
+        <TouchableOpacity key={post.id} onPress={()=>navigation.navigate('FreeDetail',{id:post.id})}
+          style={[ui.row,{padding:16,borderTopWidth:i?1:0,borderColor:color.line}]}>
+          <Text style={[ui.body,{flex:1}]} numberOfLines={1}>{post.title}</Text>
+          <ActivityCounts activity={post.activity}/>
+          <Text numberOfLines={1} style={[ui.note,{maxWidth:'30%'}]}>{post.userName}</Text>
+        </TouchableOpacity>)}</View>)}
+    </ScrollView>
+  </View>
 }
-
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#f9fafb' },
-  hero: { backgroundColor: COLORS.light, paddingTop: 40, paddingBottom: 28, alignItems: 'center', paddingHorizontal: 16 },
-  heroIconWrap: { width: 72, height: 72, borderRadius: 36, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', marginBottom: 12, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.08, shadowRadius: 8, elevation: 3 },
-  heroTitle: { fontSize: 28, fontWeight: '900', color: COLORS.navy, marginBottom: 4 },
-  heroSub: { fontSize: 14, color: '#4b5563', marginBottom: 2 },
-  heroDesc: { fontSize: 12, color: '#9ca3af' },
-  content: { padding: 16 },
-  section: { marginBottom: 24 },
-  sectionHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 },
-  sectionTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  accent: { width: 3, height: 20, borderRadius: 2 },
-  sectionTitle: { fontSize: 17, fontWeight: '700', color: '#111827' },
-  hScroll: { marginHorizontal: -4 },
-  houseCard: { width: 140, backgroundColor: '#fff', borderRadius: 12, marginHorizontal: 4, overflow: 'hidden', borderWidth: 1, borderColor: '#f3f4f6', shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.06, shadowRadius: 4, elevation: 2 },
-  houseCardBanner: { height: 80, alignItems: 'center', justifyContent: 'center' },
-  houseCardEmoji: { fontSize: 32 },
-  houseCardBody: { padding: 8 },
-  typeBadge: { alignSelf: 'flex-start', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, marginBottom: 4 },
-  typeBadgeText: { fontSize: 11, fontWeight: '600' },
-  houseRent: { fontSize: 15, fontWeight: '700', color: COLORS.navy },
-  houseDeposit: { fontSize: 11, color: '#6b7280' },
-  houseAddr: { fontSize: 11, color: '#9ca3af', marginTop: 2 },
-  boardCard: { backgroundColor: '#fff', borderRadius: 12, overflow: 'hidden', borderWidth: 1, borderColor: '#e5e7eb' },
-  boardHeader: { flexDirection: 'row', justifyContent: 'space-between', backgroundColor: COLORS.light, paddingHorizontal: 14, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: '#e5e7eb' },
-  boardHeaderText: { fontSize: 12, fontWeight: '600', color: COLORS.navy },
-  boardHeaderDate: { fontSize: 12, fontWeight: '600', color: COLORS.navy },
-  boardRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 14, paddingVertical: 11, borderBottomWidth: 1, borderBottomColor: '#f3f4f6' },
-  boardRowTitle: { flex: 1, fontSize: 13, fontWeight: '500', color: '#1f2937', marginRight: 8 },
-  boardRowDate: { fontSize: 11, color: '#9ca3af', minWidth: 36, textAlign: 'right' },
-  emptyText: { fontSize: 13, color: '#9ca3af', textAlign: 'center', marginTop: 12 },
-})

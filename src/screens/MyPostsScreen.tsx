@@ -1,11 +1,13 @@
-import { useState, useCallback } from 'react'
+import { formatPrice } from '../api/price'
+import { useState } from 'react'
 import { View, Text, FlatList, TouchableOpacity, StyleSheet, ActivityIndicator } from 'react-native'
-import { useNavigation, useFocusEffect } from '@react-navigation/native'
+import { useNavigation } from '@react-navigation/native'
 import { NativeStackNavigationProp } from '@react-navigation/native-stack'
-import api from '../api/axios'
+import { useList } from '../api/useList'
+import Retry from '../components/Retry'
 import { ProfileStackParamList } from '../navigation/AppNavigator'
 
-const COLORS = { navy: '#1d3461', blue: '#4a90d9', light: '#e8f0fb', gray: '#f3f4f6', textMain: '#111827', textSub: '#6b7280' }
+const COLORS = { navy: '#104C49', blue: '#087567', light: '#DDF4E9', gray: '#f3f4f6', textMain: '#111827', textSub: '#6b7280' }
 const TABS = ['룸메이트', '자유게시판', '매물']
 
 type ProfileNavProp = NativeStackNavigationProp<ProfileStackParamList>
@@ -19,31 +21,9 @@ function formatDate(dateStr: string) {
 export default function MyPostsScreen() {
   const navigation = useNavigation<ProfileNavProp>()
   const [activeTab, setActiveTab] = useState('룸메이트')
-  const [posts, setPosts] = useState<any[]>([])
-  const [loading, setLoading] = useState(true)
+  const { items: posts, loading, failed, retry } = useList<any>(activeTab === '룸메이트' ? '/api/my/roommates' :
+    activeTab === '자유게시판' ? '/api/my/free-posts' : '/api/my/houses')
 
-  const fetchMyPosts = async (tab: string) => {
-    setLoading(true)
-    try {
-      let url = ''
-      if (tab === '룸메이트') url = '/api/my/roommates'
-      else if (tab === '자유게시판') url = '/api/my/free-posts'
-      else if (tab === '매물') url = '/api/my/houses'
-
-      const res = await api.get(url)
-      setPosts(res.data)
-    } catch (error) {
-      console.error('내 글 불러오기 실패:', error)
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  useFocusEffect(
-    useCallback(() => {
-      fetchMyPosts(activeTab)
-    }, [activeTab])
-  )
 
   const renderItem = ({ item }: { item: any }) => {
     return (
@@ -66,7 +46,7 @@ export default function MyPostsScreen() {
         <Text style={styles.title} numberOfLines={1}>{item.title}</Text>
         
         {activeTab === '매물' && (
-           <Text style={styles.price}>월 {item.rent ? item.rent / 10000 + '만' : '-'} / 보증 {item.deposit ? item.deposit / 10000 + '만' : '-'}</Text>
+           <Text style={styles.price}>월 {formatPrice(item.rent)} / 보증 {formatPrice(item.deposit)}</Text>
         )}
       </TouchableOpacity>
     )
@@ -86,7 +66,7 @@ export default function MyPostsScreen() {
         ))}
       </View>
 
-      {loading ? (
+      {failed ? <Retry onPress={retry} /> : loading ? (
         <ActivityIndicator size="large" color={COLORS.navy} style={{ marginTop: 40 }} />
       ) : (
         <FlatList
@@ -107,7 +87,7 @@ export default function MyPostsScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#f9fafb' },
+  container: { flex: 1, backgroundColor: '#F5F8F7' },
   tabContainer: { flexDirection: 'row', backgroundColor: '#fff', borderBottomWidth: 1, borderBottomColor: '#e5e7eb' },
   tabBtn: { flex: 1, paddingVertical: 14, alignItems: 'center', borderBottomWidth: 2, borderBottomColor: 'transparent' },
   tabBtnActive: { borderBottomColor: COLORS.navy },

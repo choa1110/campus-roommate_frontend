@@ -1,11 +1,15 @@
+import { chatTransport } from '../api/chatTransport'
+import { SafetyActions } from '../components/Safety'
+import Ionicons from '@expo/vector-icons/Ionicons'
+import Retry from '../components/Retry'
 import React, { useState, useEffect, useRef, useMemo } from 'react'
-import { View, Text, TextInput, TouchableOpacity, FlatList, StyleSheet, KeyboardAvoidingView, Platform, ActivityIndicator } from 'react-native'
-import { useRoute, RouteProp } from '@react-navigation/native'
+import { AppState, View, Text, TextInput, TouchableOpacity, FlatList, StyleSheet, KeyboardAvoidingView, Platform, ActivityIndicator } from 'react-native'
+import { useIsFocused, useRoute, RouteProp } from '@react-navigation/native'
 import { Client } from '@stomp/stompjs'
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '../contexts/AuthContext'
 import { HouseStackParamList } from '../navigation/AppNavigator'
-import api, { WS_URL } from '../api/axios'
+import api, { WS_URL, readToken } from '../api/axios'
 import { saveMessage, saveMessagesBatch, getMessagesFromDB } from '../database/db'
 
 type ChatRouteProps = RouteProp<HouseStackParamList, 'ChatRoom'>
@@ -25,6 +29,19 @@ export default function ChatRoomScreen() {
   const { roomId, roomTitle } = route.params
   const queryClient = useQueryClient();
   
+  const focused=useIsFocused()
+  const visible=()=>Platform.OS==='web'? document.visibilityState==='visible' : AppState.currentState==='active'
+  const [active,setActive]=useState(visible)
+  const [atBottom,setAtBottom]=useState(true)
+  const [syncError,setSyncError]=useState(false)
+  const [retryRead,setRetryRead]=useState(0)
+  useEffect(()=>{
+    const update=()=>setActive(visible())
+    const sub=AppState.addEventListener('change',update)
+    if(Platform.OS==='web')document.addEventListener('visibilitychange',update)
+    return ()=>{sub.remove();if(Platform.OS==='web')document.removeEventListener('visibilitychange',update)}
+  },[])
+  const [connected, setConnected] = useState(false)
   const [inputText, setInputText] = useState('')
   const [newMessages, setNewMessages] = useState<Message[]>([])
   const stompClient = useRef<Client | null>(null)
@@ -34,19 +51,20 @@ export default function ChatRoomScreen() {
     fetchNextPage,
     hasNextPage,
     isFetchingNextPage,
-    status
+    status, refetch, isFetchedAfterMount
   } = useInfiniteQuery({
-    queryKey: ['chatMessages', roomId],
+    queryKey: ['chatMessages', user?.id, roomId],
+    refetchOnMount: "always",
     queryFn: async ({ pageParam }) => {
-      console.log(`[요청] 서버에 beforeId=${pageParam} 로 과거 데이터 요청함`);
+
 
       // pageParam = beforeId
       const res = await api.get(`/api/chats/room/${roomId}/messages`, {
         params: pageParam ? { beforeId: pageParam } : {}
       });
-      console.log(`[응답] 서버가 준 과거 데이터 개수: ${res.data.length}개`);
+
       if (res.data && res.data.length > 0) {
-        saveMessagesBatch(res.data);
+        if (user) saveMessagesBatch(user.id, res.data);
       }
       return res.data;
     },
@@ -56,9 +74,9 @@ export default function ChatRoomScreen() {
       return lastPage[0].id;
     },
     initialData: () => {
-      const localData = getMessagesFromDB(roomId);
+      const localData = user ? getMessagesFromDB(user.id, roomId) : [];
       if (localData.length > 0) {
-        console.log(`[로컬 DB] 방 입장 즉시 로컬 데이터 ${localData.length}개 불러옴`);
+
         return {
           pages: [localData],
           pageParams: [undefined],
@@ -85,34 +103,54 @@ export default function ChatRoomScreen() {
       const idB = Number(b.id) || 0;
       return idB - idA;
     });
-    }, [data, newMessages]);
+  }, [data, newMessages]);
 
+  const allowed = isFetchedAfterMount && status === "success"
+  const latestIncoming=allMessages.find(m=>!m.isOptimistic && m.senderId!==user?.id)?.id
+  useEffect(()=>{
+    if(!focused||!allowed||!active||!atBottom||!latestIncoming)return
+    let cancelled=false
+    const timer=setTimeout(()=>{
+      if(!visible()) return
+      api.patch('/api/chats/room/'+roomId+'/read',null,{params:{through:latestIncoming}})
+        .then(()=>{if(!cancelled)setSyncError(false)})
+        .catch(()=>{if(!cancelled)setSyncError(true)})
+    },300)
+    return ()=>{cancelled=true;clearTimeout(timer)}
+  },[focused,allowed,active,atBottom,latestIncoming,roomId,retryRead])
   useEffect(() => {
-    api.patch(`/api/chats/room/${roomId}/read`).catch(() => {});
-
-    stompClient.current = new Client({
+    if (!allowed || !focused) return
+    let live=true
+    setConnected(false)
+    const client:Client = new Client({
+      ...chatTransport,
       brokerURL: WS_URL,
+      beforeConnect: async (client) => {
+        const token = await readToken()
+        if (!token) throw new Error('Login required')
+        client.connectHeaders = { Authorization: 'Bearer ' + token }
+      },
+      onWebSocketClose: () => {if(live)setConnected(false)},
       onConnect: () => {
-        stompClient.current?.subscribe(`/sub/chat/room/${roomId}`, (message) => {
+        if(!live)return
+        setConnected(true)
+        client.subscribe(`/sub/chat/room/${roomId}`, (message) => {
+          if(!live)return
           const receivedMessage = JSON.parse(message.body);
-          console.log("서버에서 온 메시지 ID:", receivedMessage.id);
 
-          if (receivedMessage.message === "READ_EVENT") {
-            setNewMessages(prev => prev.map(m => ({ ...m, isRead: true })));
-            queryClient.setQueryData(['chatMessages', roomId], (oldData: any) => {
-              if (!oldData) return oldData;
-              return {
-                ...oldData,
-                pages: oldData.pages.map((page: Message[]) => 
-                  page.map(m => ({ ...m, isRead: true }))
-                ),
-              };
-            });
+
+          if (!receivedMessage.id && receivedMessage.message === "READ_EVENT") {
+            if (receivedMessage.senderId !== user?.id) {
+              // Fetch persisted receipts so our own read action cannot mark outgoing messages read.
+              void queryClient.invalidateQueries({queryKey:['chatMessages', user?.id, roomId]})
+              setNewMessages(prev => prev.map(m => m.senderId === user?.id && !m.isOptimistic && m.id <= receivedMessage.readThrough
+                ? {...m, isRead: true} : m))
+            }
             return;
           }
 
           if (!receivedMessage.id) {
-            console.log("ID 없는 유령 패킷 차단:", receivedMessage);
+
             return;
           }
 
@@ -135,8 +173,6 @@ export default function ChatRoomScreen() {
               return [receivedMessage, ...prev];
             });
           } else {
-            receivedMessage.isRead = true;
-            api.patch(`/api/chats/room/${roomId}/read`).catch(() => {});
             
             setNewMessages((prev) => {
               const isDuplicate = prev.some(m => String(m.id) === String(receivedMessage.id));
@@ -146,26 +182,25 @@ export default function ChatRoomScreen() {
             });
           }
           
-          saveMessage(receivedMessage);
+          if (user) saveMessage(user.id, receivedMessage);
         });
+        void queryClient.invalidateQueries({ queryKey: ['chatMessages', user?.id, roomId] })
       },
     });
 
-    stompClient.current.activate();
+    stompClient.current=client
+    client.activate()
     
     return () => {
-      stompClient.current?.deactivate();
+      live=false
+      setConnected(false)
+      void client.deactivate()
     };
-  }, [roomId, user?.id, queryClient]);
+  }, [roomId, user?.id, queryClient, allowed, focused]);
 
   const sendMessage = () => {
-    if (!inputText.trim() || !user || !stompClient.current?.connected) return
-    const chatMessage = { 
-      roomId,
-      senderId: user.id,
-      message: inputText.trim(),
-      isRead: false 
-    };
+    if (!allowed || !inputText.trim() || !user || !stompClient.current?.connected) return
+    const chatMessage = { roomId, message: inputText.trim() };
 
     const optimisticMessage: Message = {
       id: Date.now(),
@@ -186,14 +221,19 @@ export default function ChatRoomScreen() {
   }
 
   const renderMessage = ({ item }: { item: Message }) => {
-    const isMe = item.senderId === user?.id;
+    const isMe = item.senderId === user?.id
+    const time = item.createdDate && new Date(item.createdDate).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'})
+    const meta = <View style={{alignItems:isMe?'flex-end':'flex-start',paddingHorizontal:5,gap:3}}>
+      {isMe && <Text style={styles.unreadCountText}>{item.isOptimistic?'전송 중':item.isRead?'읽음':'전송됨'}</Text>}
+      {!!time && <Text style={{fontSize:11,color:'#526B70'}}>{time}</Text>}
+    </View>
     return (
       <View style={[styles.messageRow, isMe ? { justifyContent: 'flex-end' } : { justifyContent: 'flex-start' }]}>
-        {isMe && !item.isRead && <Text style={styles.unreadCountText}>1</Text>}
+        {isMe && meta}
         <View style={[styles.messageBubble, isMe ? styles.myMessage : styles.otherMessage]}>
           <Text style={[styles.messageText, isMe ? styles.myMessageText : styles.otherMessageText]}>{item.message}</Text>
         </View>
-        {!isMe && !item.isRead && <Text style={styles.unreadCountText}>1</Text>}
+        {!isMe && meta}
       </View>
     );
   };
@@ -204,50 +244,60 @@ export default function ChatRoomScreen() {
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       keyboardVerticalOffset={Platform.OS === 'ios' ? 90 : 0}
     >
-      <View style={styles.header}><Text style={styles.headerTitle}>{roomTitle}</Text></View>
+      <View style={[styles.header,{flexDirection:'row',alignItems:'center',gap:9}]}>
+        <Ionicons name="chatbubbles-outline" size={20} color="#087567"/>
+        <Text numberOfLines={1} style={[styles.headerTitle,{flex:1}]}>{roomTitle || '대화'}</Text>
+        <Text style={{fontSize:12,color:connected?'#087567':'#7C5226'}}>{connected?'● 연결됨':'연결 중'}</Text>
+        <SafetyActions kind="CHAT" id={roomId} />
+      </View>
 
+      {allowed && !connected && <Text accessibilityRole="alert" style={{textAlign:'center',padding:8}}>채팅 서버에 연결 중…</Text>}
+      {status === 'error' && <Retry onPress={() => void refetch()} />}
+      {syncError && <TouchableOpacity onPress={()=>setRetryRead(n=>n+1)}><Text style={{textAlign:'center',padding:10}}>읽음 동기화 실패 · 다시 시도</Text></TouchableOpacity>}
       <FlatList
-        data={allMessages}
+        onScroll={e=>setAtBottom(Math.abs(e.nativeEvent.contentOffset.y)<50)} scrollEventThrottle={120}
+        data={allowed ? allMessages : []}
         renderItem={renderMessage}
         keyExtractor={(item, index) => item.id ? item.id.toString() : `msg-${index}`}        
-        inverted      
+        inverted
+        ListEmptyComponent={allowed ? <Text style={{textAlign:'center',color:'#526B70',margin:16}}>첫 인사를 건네보세요.</Text> : null}
         onEndReached={() => {
-          console.log("스크롤 끝 도달! 다음 페이지 있나?", hasNextPage);
+
           if (hasNextPage && !isFetchingNextPage){
-            console.log("과거 데이터 불러오는 중...");
+
             fetchNextPage();
           } 
         }}
         onEndReachedThreshold={0.5}
         ListFooterComponent={isFetchingNextPage ? (
-                  <ActivityIndicator size="small" color="#4a90d9" style={{ marginVertical: 10 }} />
+                  <ActivityIndicator size="small" color="#087567" style={{ marginVertical: 10 }} />
                 ) : null}
         contentContainerStyle={styles.chatContainer}
       />
 
       <View style={styles.inputContainer}>
-        <TextInput style={styles.input} value={inputText} onChangeText={setInputText} placeholder="메시지를 입력하세요..." multiline />
-        <TouchableOpacity style={styles.sendBtn} onPress={sendMessage}><Text style={styles.sendBtnText}>전송</Text></TouchableOpacity>
+        <TextInput style={styles.input} maxLength={2000} accessibilityLabel="메시지" value={inputText} onChangeText={setInputText} placeholder="메시지를 입력하세요..." multiline />
+        <TouchableOpacity disabled={!allowed || !connected || !inputText.trim()} style={[styles.sendBtn, (!connected || !inputText.trim()) && {opacity: 0.5}]} onPress={sendMessage}><Text style={styles.sendBtnText}>전송</Text></TouchableOpacity>
       </View>
     </KeyboardAvoidingView>
   )
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#f9fafb' },
+  container: { flex: 1, backgroundColor: '#F5F8F7' },
   header: { padding: 16, backgroundColor: '#fff', borderBottomWidth: 1, borderBottomColor: '#e5e7eb' },
   headerTitle: { fontSize: 16, fontWeight: '700', color: '#111827' },
   chatContainer: { padding: 16, gap: 8 },
-  messageBubble: { maxWidth: '75%', padding: 12, borderRadius: 16, marginBottom: 4 },
-  myMessage: { alignSelf: 'flex-end', backgroundColor: '#4a90d9', borderBottomRightRadius: 4 },
+  messageBubble: { maxWidth: '70%', padding: 12, borderRadius: 16, marginBottom: 4 },
+  myMessage: { alignSelf: 'flex-end', backgroundColor: '#087567', borderBottomRightRadius: 4 },
   messageRow: { flexDirection: 'row', alignItems: 'flex-end', marginBottom: 8 },
-  unreadCountText: { color: '#FFD700', fontSize: 12, fontWeight: '700', marginHorizontal: 4, marginBottom: 2 },
-  otherMessage: { alignSelf: 'flex-start', backgroundColor: '#e5e7eb', borderBottomLeftRadius: 4 },
+  unreadCountText: { color: '#087567', fontSize: 12, fontWeight: '700', marginHorizontal: 4, marginBottom: 2 },
+  otherMessage: { alignSelf: 'flex-start', backgroundColor: '#E3EEEB', borderBottomLeftRadius: 4 },
   messageText: { fontSize: 15, lineHeight: 20 },
   myMessageText: { color: '#fff' },
   otherMessageText: { color: '#111827' },
   inputContainer: { flexDirection: 'row', padding: 12, backgroundColor: '#fff', borderTopWidth: 1, borderTopColor: '#e5e7eb', alignItems: 'center', paddingBottom: Platform.OS === 'ios' ? 30 : 12 },
   input: { flex: 1, backgroundColor: '#f3f4f6', borderRadius: 20, paddingHorizontal: 16, paddingTop: 10, paddingBottom: 10, maxHeight: 100, fontSize: 15 },
-  sendBtn: { marginLeft: 12, backgroundColor: '#4a90d9', paddingHorizontal: 16, paddingVertical: 10, borderRadius: 20 },
+  sendBtn: { marginLeft: 12, backgroundColor: '#087567', paddingHorizontal: 16, paddingVertical: 10, borderRadius: 20 },
   sendBtnText: { color: '#fff', fontWeight: '700', fontSize: 14 },
 })

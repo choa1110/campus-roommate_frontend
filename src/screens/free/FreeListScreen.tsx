@@ -1,13 +1,15 @@
-import { useState, useCallback } from 'react'
+import Retry from '../../components/Retry'
+import {useRef} from 'react'
+import {useBoard,Counts} from '../../api/boardLive'
+import {NewPosts,ActivityCounts} from '../../components/BoardLive'
 import { View, Text, FlatList, TouchableOpacity, StyleSheet, ActivityIndicator } from 'react-native'
-import { useNavigation, useFocusEffect } from '@react-navigation/native'
+import { useNavigation } from '@react-navigation/native'
 import { NativeStackNavigationProp } from '@react-navigation/native-stack'
-import { Ionicons } from '@expo/vector-icons'
-import api from '../../api/axios'
+import Ionicons from '@expo/vector-icons/Ionicons'
 import { useAuth } from '../../contexts/AuthContext'
 import { FreeStackParamList } from '../../navigation/AppNavigator'
 
-const COLORS = { navy: '#1d3461', blue: '#4a90d9', light: '#e8f0fb' }
+const COLORS = { navy: '#104C49', blue: '#087567', light: '#DDF4E9' }
 
 function formatDate(dateStr: string) {
   if (!dateStr) return ''
@@ -19,67 +21,26 @@ interface Post {
   id: number
   title: string
   userName: string
+  activity?: Counts
   createdAt: string
 }
 
 type NavProp = NativeStackNavigationProp<FreeStackParamList>
 
 export default function FreeListScreen() {
-  const [posts, setPosts] = useState<Post[]>([])
-  const [loading, setLoading] = useState(true)
-  const [loadingMore, setLoadingMore] = useState(false)
-  const [hasNextPage, setHasNextPage] = useState(true) 
-
-  const { user } = useAuth()
-  const navigation = useNavigation<NavProp>()
-
-  const fetchPosts = async (isLoadMore = false) => {
-    if (isLoadMore && (!hasNextPage || loadingMore)) return;
-
-    try {
-      if (isLoadMore) setLoadingMore(true)
-      else setLoading(true)
-
-      const lastId = isLoadMore && posts.length > 0 ? posts[posts.length - 1].id : null
-      
-      const url = lastId 
-        ? `/api/free-posts?cursor=${lastId}&size=10` 
-        : `/api/free-posts?size=10`
-
-      const res = await api.get(url)
-      const newData = res.data
-
-      if (newData.length < 10) {
-        setHasNextPage(false)
-      }
-
-      if (isLoadMore) {
-        setPosts((prev) => [...prev, ...newData])
-      } else {
-        setPosts(newData)
-        setHasNextPage(newData.length === 10)
-      }
-    } catch (error) {
-      console.error("데이터 불러오기 실패:", error)
-    } finally {
-      setLoading(false)
-      setLoadingMore(false)
-    }
-  }
-
-  useFocusEffect(
-    useCallback(() => {
-      fetchPosts(false)
-    }, [])
-  )
-
+  const {user}=useAuth()
+  const navigation=useNavigation<NavProp>()
+  const list=useRef<FlatList<Post>>(null)
+  const {items:posts,pending,accept,loading,failed,retry,loadMore,moreFailed,loadingMore}=useBoard<Post>('free-posts')
   const renderFooter = () => {
+    if (moreFailed) return <Retry onPress={() => loadMore()} />
     if (!loadingMore) return <View style={{ height: 20 }} />
     return <ActivityIndicator size="small" color={COLORS.navy} style={{ marginVertical: 20 }} />
   }
 
   return (
     <View style={styles.container}>
+      <NewPosts count={pending.length} show={()=>{accept();list.current?.scrollToOffset({offset:0,animated:true})}}/>
       <View style={styles.headerRow}>
         <Text style={styles.countText}>자유게시판</Text>
         <TouchableOpacity
@@ -97,18 +58,19 @@ export default function FreeListScreen() {
       <View style={styles.listHeader}>
         <Text style={[styles.listHeaderCell, { width: 36 }]}>번호</Text>
         <Text style={[styles.listHeaderCell, { flex: 1 }]}>제목</Text>
+        <Text style={[styles.listHeaderCell, { width: 68 }]}>반응</Text>
         <Text style={[styles.listHeaderCell, { width: 60 }]}>작성자</Text>
         <Text style={[styles.listHeaderCell, { width: 48 }]}>날짜</Text>
       </View>
 
-      {loading ? (
+      {failed ? <Retry onPress={() => retry()} /> : loading ? (
         <ActivityIndicator size="large" color={COLORS.navy} style={{ marginTop: 40 }} />
       ) : (
-        <FlatList
+        <FlatList ref={list}
           data={posts}
           keyExtractor={(item) => String(item.id)}
           
-          onEndReached={() => fetchPosts(true)}
+          onEndReached={() => { if (!moreFailed) void loadMore() }}
           
           onEndReachedThreshold={0.5} 
           
@@ -128,6 +90,7 @@ export default function FreeListScreen() {
             >
               <Text style={[styles.listCell, { width: 36, textAlign: 'center', color: '#9ca3af' }]}>{item.id}</Text>
               <Text style={[styles.listCell, { flex: 1 }, styles.postTitle]} numberOfLines={1}>{item.title}</Text>
+              <View style={{width:68}}><ActivityCounts activity={item.activity}/></View>
               <Text style={[styles.listCell, { width: 60, textAlign: 'center', color: '#6b7280' }]} numberOfLines={1}>{item.userName}</Text>
               <Text style={[styles.listCell, { width: 48, textAlign: 'center', color: '#9ca3af' }]}>{formatDate(item.createdAt)}</Text>
             </TouchableOpacity>
@@ -139,7 +102,7 @@ export default function FreeListScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#f9fafb' },
+  container: { flex: 1, backgroundColor: '#F5F8F7' },
   headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14, paddingVertical: 10, backgroundColor: '#fff', borderBottomWidth: 1, borderBottomColor: '#f3f4f6' },
   countText: { fontSize: 13, color: '#6b7280', fontWeight: '600' },
   createBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: COLORS.navy, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 8 },

@@ -1,9 +1,9 @@
 import { View, Text, StyleSheet } from 'react-native'
-import { Ionicons } from '@expo/vector-icons'
+import Ionicons from '@expo/vector-icons/Ionicons'
 
 const COLORS = {
-  navy: '#1d3461',
-  blue: '#4a90d9',
+  navy: '#104C49',
+  blue: '#087567',
 }
 
 interface LogoProps {
@@ -31,13 +31,13 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   iconWrapper: {
-    backgroundColor: '#e8f0fb',
+    backgroundColor: '#DDF4E9',
     alignItems: 'center',
     justifyContent: 'center',
   },
   text: {
     fontWeight: '900',
-    color: '#1d3461',
+    color: '#104C49',
     letterSpacing: -0.5,
   },
 })

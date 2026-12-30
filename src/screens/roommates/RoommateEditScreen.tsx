@@ -1,3 +1,6 @@
+import { Chip, ui } from '../../components/Campus'
+import { habits, toggle } from '../../api/discover'
+import { validAmount, parseAmount } from '../../api/price'
 import { useState } from 'react'
 import {
   View, Text, TextInput, TouchableOpacity, StyleSheet,
@@ -7,7 +10,7 @@ import { useNavigation, useRoute, RouteProp } from '@react-navigation/native'
 import { NativeStackNavigationProp } from '@react-navigation/native-stack'
 import api from '../../api/axios'
 import { RoommateStackParamList } from '../../navigation/AppNavigator'
-const COLORS = { navy: '#1d3461', blue: '#4a90d9', light: '#e8f0fb' }
+const COLORS = { navy: '#104C49', blue: '#087567', light: '#DDF4E9' }
 
 type RouteProps = RouteProp<RoommateStackParamList, 'RoommateEdit'>
 type NavProp = NativeStackNavigationProp<RoommateStackParamList>
@@ -26,11 +29,16 @@ export default function RoommateEditScreen() {
     moveInDate: post.moveInDate || '',
     smokingOk: post.smokingOk || false,
   })
+  const [tags, setTags] = useState<string[]>((post.lifestyle || '').split(',').filter(Boolean))
   const [submitting, setSubmitting] = useState(false)
 
   const set = (key: string, value: string | boolean) => setForm((prev) => ({ ...prev, [key]: value }))
 
+  const [amountError, setAmountError] = useState(false)
   const handleSubmit = async () => {
+    const invalid = !validAmount(form.budget)
+    setAmountError(invalid)
+    if (invalid || submitting) return
     if (!form.title.trim() || !form.content.trim()) {
       Alert.alert('오류', '제목과 내용은 필수입니다.')
       return
@@ -40,8 +48,9 @@ export default function RoommateEditScreen() {
       
       await api.put(`/api/roommates/${post.id}`, {
         ...form,
-        budget: form.budget ? parseInt(form.budget) : null,
-        rent: form.budget ? parseInt(form.budget) : null,
+        deposit: post.deposit ?? 0,
+        lifestyle: tags.join(','),
+        rent: form.budget ? parseAmount(form.budget) : 0,
       })
       
       Alert.alert('알림', '글이 성공적으로 수정되었습니다.')
@@ -71,6 +80,7 @@ export default function RoommateEditScreen() {
           />
         </Field>
 
+        {amountError && <Text accessibilityRole="alert" style={{color: "#a32020"}}>금액은 원 단위 숫자로 입력해 주세요. 예) 500,000</Text>}
         <Field label="예산 (월세, 원)">
           <TextInput
             style={styles.input} value={form.budget} onChangeText={(v) => set('budget', v)}
@@ -81,10 +91,14 @@ export default function RoommateEditScreen() {
         <Field label="입주 희망일 (YYYY-MM-DD)">
           <TextInput
             style={styles.input} value={form.moveInDate} onChangeText={(v) => set('moveInDate', v)}
-            placeholder="2025-04-01" placeholderTextColor="#9ca3af"
+            placeholder="YYYY-MM-DD" placeholderTextColor="#9ca3af"
           />
         </Field>
 
+        <Field label="함께 지킬 생활 습관 (복수 선택)">
+          <View style={ui.wrap}>{habits.map(tag=><Chip key={tag} label={tag} selected={tags.includes(tag)}
+            press={()=>setTags(toggle(tags,tag))}/>)}</View>
+        </Field>
         <View style={styles.toggleSection}>
           <View style={styles.toggleRow}>
             <Text style={styles.toggleLabel}>흡연 가능</Text>
@@ -145,7 +159,7 @@ const styles = StyleSheet.create({
   },
   textarea: { minHeight: 120, paddingTop: 10 },
   toggleSection: {
-    backgroundColor: '#f9fafb', borderRadius: 10, padding: 4,
+    backgroundColor: '#F5F8F7', borderRadius: 10, padding: 4,
     marginBottom: 14, borderWidth: 1, borderColor: '#e5e7eb',
   },
   toggleRow: {

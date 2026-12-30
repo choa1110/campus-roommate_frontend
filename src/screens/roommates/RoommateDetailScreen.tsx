@@ -1,19 +1,25 @@
-import { useState, useEffect } from 'react'
+import {Discussion} from '../../components/BoardLive'
+import {Match} from '../../components/Matching'
+import { SafetyActions } from '../../components/Safety'
+import { ui } from '../../components/Campus'
+import { formatPrice } from '../../api/price'
+import { useState, useCallback } from 'react'
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet, Alert, ActivityIndicator, Platform } from 'react-native'
-import { useRoute, useNavigation, RouteProp } from '@react-navigation/native'
+import { useFocusEffect, useRoute, useNavigation, RouteProp } from '@react-navigation/native'
 import { NativeStackNavigationProp } from '@react-navigation/native-stack'
 import api from '../../api/axios'
 import { useAuth } from '../../contexts/AuthContext'
-import { RoommateStackParamList } from '../../navigation/AppNavigator'
+import { RoommateStackParamList, RootStackParamList } from '../../navigation/AppNavigator'
 
-const COLORS = { navy: '#1d3461', blue: '#4a90d9', light: '#e8f0fb' }
+const COLORS = { navy: '#104C49', blue: '#087567', light: '#DDF4E9' }
 
 interface Post {
   id: number
   title: string
   content: string
+  campusVerified?: boolean
   writerName: string
-  writerEmail: string
+  writerId: number
   createdDate: string
   campus?: string
   location?: string
@@ -21,6 +27,7 @@ interface Post {
   rent?: number
   deposit?: number
   moveInDate?: string
+  lifestyle?: string
   smokingOk?: boolean | null
 }
 
@@ -28,38 +35,58 @@ type RouteProps = RouteProp<RoommateStackParamList, 'RoommateDetail'>
 type NavProp = NativeStackNavigationProp<RoommateStackParamList>
 
 export default function RoommateDetailScreen() {
+  const root = useNavigation<NativeStackNavigationProp<RootStackParamList>>()
+  const [contacting, setContacting] = useState(false)
+  const [chatError, setChatError] = useState(false)
   const route = useRoute<RouteProps>()
   const navigation = useNavigation<NavProp>()
   const { user } = useAuth()
   const { id } = route.params
   const [post, setPost] = useState<Post | null>(null)
 
-  useEffect(() => {
-    api.get(`/api/roommates/${id}`)
+  useFocusEffect(useCallback(() => {
+    const controller = new AbortController()
+    api.get(`/api/roommates/${id}`, { signal: controller.signal })
       .then((res) => setPost(res.data))
       .catch(() => {
+        if (controller.signal.aborted) return
         Alert.alert("오류", "게시글을 불러올 수 없습니다.")
         navigation.goBack()
     })
-  }, [id])
+    return () => controller.abort()
+  }, [id, navigation]))
+
+  const contact = async () => {
+    if (!post || contacting) return
+    setContacting(true)
+    setChatError(false)
+    try {
+      const { data } = await api.post<number>('/api/chats/room', {
+        postType: 'ROOMMATE', postId: post.id, sellerId: post.writerId,
+      })
+      root.navigate('ChatRoom', {roomId: data, roomTitle: post.title})
+    } catch {
+      setChatError(true)
+    } finally {
+      setContacting(false)
+    }
+  }
 
   const handleDelete = () => {
-    console.log("handleDelete 발동");
+
 
     const performDelete = async () => {
       try {
         await api.delete(`/api/roommates/${id}`)
-        
+
         if (Platform.OS === 'web') {
           window.alert("삭제되었습니다.");
         } else {
           Alert.alert("알림", "삭제되었습니다.");
         }
         navigation.goBack()
-        
+
       } catch (error: any) {
-        console.error("삭제 실패 원인:", error.response?.data || error.message);
-        console.error("실패한 상태 코드:", error.response?.status);
 
         if (Platform.OS === 'web') {
           window.alert(`삭제에 실패했습니다. (코드: ${error.response?.status})`);
@@ -93,10 +120,10 @@ export default function RoommateDetailScreen() {
       </View>
     )
   }
-  const isOwner = user && user.email === post.writerEmail
-  
-  const hasConditions = post.location || post.rent || post.budget || post.moveInDate
-  
+  const isOwner = user && user.id === post.writerId
+
+  const hasConditions = post.lifestyle || post.smokingOk != null || post.location || post.rent || post.budget || post.moveInDate
+
   return (
     <ScrollView style={styles.container} showsVerticalScrollIndicator={false}>
       <View style={styles.postHeader}>
@@ -104,12 +131,12 @@ export default function RoommateDetailScreen() {
           <Text style={styles.title}>{post.title}</Text>
           {isOwner && (
             <View style={styles.actionBtnRow}>
-              <TouchableOpacity 
-                style={styles.editBtn} 
+              <TouchableOpacity
+                style={styles.editBtn}
                 onPress={() => {
-                  console.log("[수정버튼 누름] 넘겨주는 데이터:", post);
+
                   navigation.navigate('RoommateEdit', { post });
-                }} 
+                }}
               >
                 <Text style={styles.editBtnText}>수정</Text>
               </TouchableOpacity>
@@ -120,7 +147,7 @@ export default function RoommateDetailScreen() {
           )}
         </View>
         <View style={styles.metaRow}>
-          <Text style={styles.metaName}>{post.writerName}</Text>
+          <Text style={styles.metaName}>{post.writerName}{post.campusVerified?'  ✓ 학교 이메일 인증':''}</Text>
           <Text style={styles.metaDot}>·</Text>
           <Text style={styles.metaDate}>
             {post.createdDate && new Date(post.createdDate).toLocaleDateString('ko-KR')}
@@ -131,6 +158,7 @@ export default function RoommateDetailScreen() {
       {hasConditions && (
         <View style={styles.conditionSection}>
           <Text style={styles.conditionLabel}>룸메이트 조건</Text>
+          <View style={ui.wrap}>{post.lifestyle?.split(',').filter(Boolean).map(t=><Text style={ui.tag} key={t}>{t}</Text>)}</View>
           <View style={styles.conditionGrid}>
             {post.location && (
               <View style={styles.conditionCard}>
@@ -138,11 +166,11 @@ export default function RoommateDetailScreen() {
                 <Text style={styles.conditionCardValue}>{post.location.replace('서울 ', '')}</Text>
               </View>
             )}
-            {(post.rent || post.budget) && (
+            {!!(post.rent || post.budget) && (
               <View style={styles.conditionCard}>
                 <Text style={styles.conditionCardLabel}>예산(월세)</Text>
                 <Text style={[styles.conditionCardValue, { color: COLORS.blue }]}>
-                  월 {Math.floor((post.rent || post.budget || 0) / 10000)}만원
+                  월 {formatPrice(post.rent || post.budget)}
                 </Text>
               </View>
             )}
@@ -169,12 +197,20 @@ export default function RoommateDetailScreen() {
       <View style={styles.body}>
         <Text style={styles.bodyText}>{post.content}</Text>
       </View>
+      {chatError && <Text accessibilityRole="alert" style={{textAlign:'center',color:'#a32020'}}>채팅방을 열지 못했어요. 다시 시도해 주세요.</Text>}
+      {!isOwner && <TouchableOpacity accessibilityRole="button" disabled={contacting} onPress={contact}
+        style={{margin: 16, padding: 16, borderRadius: 12, backgroundColor: COLORS.navy}}>
+        <Text style={{color: 'white', fontWeight: '700', textAlign: 'center'}}>{contacting ? '연결 중…' : '작성자와 채팅하기'}</Text>
+      </TouchableOpacity>}
+      {!isOwner && <Match item={post} detail/>}
+      <Discussion key={id} board="roommates" id={id} update={setPost} removed={()=>{if(navigation.isFocused())navigation.goBack()}}/>
+      {!isOwner && <SafetyActions kind="ROOMMATE" id={post.id} />}
     </ScrollView>
   )
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#f9fafb' },
+  container: { flex: 1, backgroundColor: '#F5F8F7' },
   loadingContainer: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   postHeader: {
     backgroundColor: COLORS.light,
@@ -184,7 +220,7 @@ const styles = StyleSheet.create({
   },
   titleRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, marginBottom: 8 },
   title: { flex: 1, fontSize: 19, fontWeight: '700', color: COLORS.navy },
-  
+
   actionBtnRow: { flexDirection: 'row', gap: 8 },
   editBtn: {
     borderWidth: 1, borderColor: '#9ca3af',
@@ -196,7 +232,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8,
   },
   deleteBtnText: { fontSize: 12, color: '#ef4444' },
-  
+
   metaRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   metaName: { fontSize: 13, fontWeight: '600', color: COLORS.navy },
   metaDot: { fontSize: 13, color: '#9ca3af' },

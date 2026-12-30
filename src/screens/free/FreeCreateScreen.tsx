@@ -8,7 +8,7 @@ import { NativeStackNavigationProp } from '@react-navigation/native-stack'
 import api from '../../api/axios'
 import { FreeStackParamList } from '../../navigation/AppNavigator'
 
-const COLORS = { navy: '#1d3461', blue: '#4a90d9', light: '#e8f0fb' }
+const COLORS = { navy: '#104C49', blue: '#087567', light: '#DDF4E9' }
 
 type NavProp = NativeStackNavigationProp<FreeStackParamList>
 

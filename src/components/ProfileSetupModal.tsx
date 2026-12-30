@@ -1,74 +1,93 @@
 import React, { useState } from 'react';
-import { View, Text, TextInput, TouchableOpacity, StyleSheet, Modal, Alert } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { View, Text, TextInput, TouchableOpacity, StyleSheet, Modal } from 'react-native';
+import Ionicons from '@expo/vector-icons/Ionicons';
 
 const COLORS = {
-  primary: '#4a90d9',
-  primaryLight: '#e8f0fb',
+  primary: '#087567',
+  primaryLight: '#DDF4E9',
   error: '#ef4444',
 };
 
-export default function ProfileSetupModal({ 
-  visible, 
-  onSubmit 
-}: { 
-  visible: boolean; 
-  onSubmit: (gender: string, campus: string) => void 
+export default function ProfileSetupModal({
+  visible,
+  initialCampus, initialGender, verified, onCancel, onSubmit
+}: {
+  initialCampus?: string;
+  initialGender?: string;
+  verified?: boolean;
+  onCancel?: () => void;
+  visible: boolean;
+  onSubmit: (gender: string, campus: string) => Promise<void>
 }) {
-  const [selectedGender, setSelectedGender] = useState("");
-  const [inputCampus, setInputCampus] = useState("");
+  const [selectedGender, setSelectedGender] = useState(initialGender ?? "");
+  const [inputCampus, setInputCampus] = useState(initialCampus ?? "");
 
-  const handlePressSubmit = () => {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState("")
+  const handlePressSubmit = async () => {
+    if (busy) return
     if (!inputCampus.trim()) {
-      Alert.alert("알림", "학교명을 입력해주세요.");
+      setError("학교명을 입력해주세요.");
       return;
     }
     if (!selectedGender) {
-      Alert.alert("알림", "성별을 선택해주세요.");
+      setError("성별을 선택해주세요.");
       return;
     }
-    onSubmit(selectedGender, inputCampus);
+    setBusy(true)
+    setError("")
+    try {
+      await onSubmit(selectedGender, inputCampus.trim())
+    } catch {
+      setError("저장하지 못했어요. 연결을 확인하고 다시 시도해 주세요.")
+    } finally {
+      setBusy(false)
+    }
   };
 
   return (
-    <Modal visible={visible} transparent animationType="fade">
+    <Modal onRequestClose={onCancel ?? (() => {})} visible={visible} transparent animationType="fade">
       <View style={styles.modalOverlay}>
         <View style={styles.modalContainer}>
-          <Text style={styles.modalTitle}>필수 정보 입력</Text>
+          <Text style={styles.modalTitle}>{onCancel ? '프로필 수정' : '학교와 성별을 알려주세요'}</Text>
           <Text style={styles.modalSubtitle}>룸메이트 매칭을 위해 꼭 필요합니다.</Text>
-          
+
           {/* 1. 학교 입력란 */}
           <View style={{ width: "100%", marginBottom: 20 }}>
             <Text style={{ marginBottom: 8, fontWeight: "600", color: "#374151" }}>학교명</Text>
             <TextInput
               style={styles.searchInput}
+              maxLength={100}
+              accessibilityLabel="학교명"
               placeholder="예) OO대학교"
               value={inputCampus}
-              onChangeText={setInputCampus}
+              editable={false}
             />
           </View>
 
+          {verified && inputCampus.trim() !== initialCampus && <Text accessibilityRole="alert"
+            style={{color:'#9F2836',marginBottom:12}}>학교를 바꾸면 기존 학교 이메일 인증이 해제돼요.</Text>}
           {/* 2. 성별 선택 버튼 */}
           <View style={{ width: "100%", marginBottom: 8 }}>
             <Text style={{ fontWeight: "600", color: "#374151" }}>성별</Text>
           </View>
           <View style={styles.modalBtnRow}>
-            <TouchableOpacity 
+            <TouchableOpacity
               style={[
-                styles.genderBtn, 
+                styles.genderBtn,
                 selectedGender === "MALE" && { borderColor: COLORS.primary, backgroundColor: COLORS.primaryLight }
-              ]} 
+              ]}
               onPress={() => setSelectedGender("MALE")}
             >
               <Ionicons name="male" size={40} color={selectedGender === "MALE" ? COLORS.primary : "#9CA3AF"} />
               <Text style={[styles.genderBtnText, selectedGender === "MALE" && { color: COLORS.primary }]}>남성</Text>
             </TouchableOpacity>
 
-            <TouchableOpacity 
+            <TouchableOpacity
               style={[
-                styles.genderBtn, 
+                styles.genderBtn,
                 selectedGender === "FEMALE" && { borderColor: COLORS.error, backgroundColor: "#FEE2E2" }
-              ]} 
+              ]}
               onPress={() => setSelectedGender("FEMALE")}
             >
               <Ionicons name="female" size={40} color={selectedGender === "FEMALE" ? COLORS.error : "#9CA3AF"} />
@@ -76,13 +95,17 @@ export default function ProfileSetupModal({
             </TouchableOpacity>
           </View>
 
-          {/* 3. 확인 버튼 */}
-          <TouchableOpacity 
-            style={styles.ctaPrimary} 
+          {!!error && <Text accessibilityRole="alert" style={{color:'#a32020'}}>{error}</Text>}
+          <TouchableOpacity
+            style={styles.ctaPrimary}
+            disabled={busy}
             onPress={handlePressSubmit}
           >
-            <Text style={styles.ctaPrimaryText}>완료</Text>
+            <Text style={styles.ctaPrimaryText}>{busy ? '저장 중…' : '저장'}</Text>
           </TouchableOpacity>
+          {onCancel && <TouchableOpacity disabled={busy} onPress={onCancel} style={{padding: 12}}>
+            <Text>취소</Text>
+          </TouchableOpacity>}
         </View>
       </View>
     </Modal>

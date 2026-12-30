@@ -7,7 +7,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { initDB } from './src/database/db';
 import React, { useEffect } from 'react';
 
-import messaging from '@react-native-firebase/messaging';
+
 
 const queryClient = new QueryClient();
 
@@ -22,7 +22,7 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | 
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, backgroundColor: '#fff' }}>
           <Text style={{ fontSize: 16, fontWeight: '700', color: 'red', marginBottom: 12 }}>앱 오류 발생</Text>
           <Text style={{ fontSize: 12, color: '#555', textAlign: 'center' }}>
-            {(this.state.error as Error).message}
+            앱을 다시 실행해 주세요.
           </Text>
         </View>
       )
@@ -40,17 +40,10 @@ export default function App() {
       if (Platform.OS === 'web') return;
 
       try {
-        const authStatus = await messaging().requestPermission();
-        const enabled =
-          authStatus === messaging.AuthorizationStatus.AUTHORIZED ||
-          authStatus === messaging.AuthorizationStatus.PROVISIONAL;
-
-        if (enabled) {
-          const token = await messaging().getToken();
-          console.log('📱 내 핸드폰의 FCM 토큰:', token); 
-        }
-      } catch (error) {
-        console.error('FCM 권한 요청 오류:', error);
+        const { default: messaging } = await import('@react-native-firebase/messaging')
+        await messaging().requestPermission()
+      } catch {
+        // Push notifications are optional.
       }
     };
 

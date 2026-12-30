@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>UniHouse · 비공개 테스트</title>
+  <link rel="stylesheet" href="/login.css">
+  <script defer src="/login.js"></script>
+</head>
+<body>
+  <div id="root"></div>
+  <main id="gate">
+    <section>
+      <header><strong>UniHouse</strong><span>비공개 테스트</span></header>
+      <svg viewBox="0 0 320 116" aria-hidden="true">
+        <circle cx="246" cy="35" r="25" fill="#ffd27d"/>
+        <path fill="#b4e8cf" d="M0 116V84h22V62h32v18h19V44h31v72zm156 0V85h33V48h38v20h40V51h23v37h30v28z"/>
+        <path fill="#148271" d="M59 116V56l50-35 51 35v60z"/>
+        <path fill="#16484d" d="M149 116V64l39-29 42 29v52z"/>
+        <path fill="#fff8d7" d="M83 67h17v19H83zm34 0h17v19h-17zm61 14h21v35h-21z"/>
+      </svg>
+      <h1>우리 학교 룸메이트 찾기</h1>
+      <ol>
+        <li><strong>초대받은 가천대 Google 계정</strong>으로 로그인하세요. 운영자는 기존 Gmail을 사용하세요.</li>
+        <li>가천대학교를 선택한 뒤 같은 주소로 <strong>인증번호 받기</strong>를 눌러 주세요.</li>
+      </ol>
+      <details>
+        <summary>참여 전 개인정보 처리 안내</summary>
+        <p>Firebase에서 로그인 화면을 제공하고 Google로 로그인합니다. 싱가포르의 Render 서버가 초대 명단과 학교 인증 요청을 처리하며 Neon에 회원 정보, 글과 채팅을 저장합니다. 초대받은 학생의 학교 주소는 로그인 이메일로도 저장됩니다. 인증번호는 Gmail로 보냅니다.</p>
+        <p>테스트 참여는 선택 사항입니다. 참여 철회와 초대 명단 삭제는 담당자 테스트 운영자에게 문의해 주세요. <a href="mailto:support@example.com">support@example.com</a></p>
+      </details>
+      <p>UniHouse Mail · 학교 인증번호 발송<br>
+        <a href="/mail-privacy.html">개인정보처리방침</a> · <a href="/mail-terms.html">이용약관</a></p>
+      <label><input type="checkbox" id="age">만 19세 이상 대학생입니다.</label>
+      <button id="enter" disabled>Google 계정으로 로그인</button>
+      <p id="status" role="status" aria-live="polite"></p>
+    </section>
+  </main>
+</body>
+</html>

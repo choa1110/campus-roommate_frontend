@@ -1,11 +1,13 @@
+import { chatTransport } from '../../api/chatTransport'
+import Retry from '../../components/Retry'
 import React, { useState, useEffect, useRef } from 'react'
 import { View, Text, FlatList, TouchableOpacity, StyleSheet, SafeAreaView, ActivityIndicator, Platform } from 'react-native'
 import { useNavigation, useIsFocused } from '@react-navigation/native'
 import { NativeStackNavigationProp } from '@react-navigation/native-stack'
-import { Ionicons } from '@expo/vector-icons'
+import Ionicons from '@expo/vector-icons/Ionicons'
 import { RootStackParamList } from '../../navigation/AppNavigator'
 import { Client } from '@stomp/stompjs'
-import api, { WS_URL } from '../../api/axios'
+import api, { WS_URL, readToken } from '../../api/axios'
 import { useAuth } from '../../contexts/AuthContext'
 
 type NavigationProp = NativeStackNavigationProp<RootStackParamList>
@@ -20,7 +22,7 @@ interface ChatRoomItem {
 }
 
 const TYPE_LABELS: Record<string, { text: string; bg: string; color: string }> = {
-  'HOUSE': { text: '매물', bg: '#e8f0fb', color: '#4a90d9' },
+  'HOUSE': { text: '매물', bg: '#DDF4E9', color: '#087567' },
   'ROOMMATE': { text: '룸메이트', bg: '#e0f2fe', color: '#0284c7' },
   'FREE': { text: '자유', bg: '#f3f4f6', color: '#4b5563' },
 }
@@ -30,39 +32,61 @@ export default function ChatListScreen() {
   const isFocused = useIsFocused()
   const [chatRooms, setChatRooms] = useState<ChatRoomItem[]>([])
   const [loading, setLoading] = useState(true)
+  const [unreadOnly,setUnreadOnly] = useState(false)
+  const [connected,setConnected] = useState(false)
+  const unread = chatRooms.reduce((sum,r)=>sum+r.unreadCount,0)
   const { user } = useAuth();
 
-  const fetchChatRooms = async () => {
+  const [failed, setFailed] = useState(false)
+  const generation = useRef(0)
+  const fetchChatRooms = async (silent = false) => {
+    const request = ++generation.current
     try {
-      setLoading(true)
+      if (!silent) setLoading(true)
       const res = await api.get('/api/chats')
-      setChatRooms(res.data)
-      console.log('불러온 채팅방 목록:', res.data)
+      if (request !== generation.current) return
+      setFailed(false)
+      setChatRooms([...res.data].sort((a, b) => (b.lastMessageTime || '').localeCompare(a.lastMessageTime || '')))
+
     } catch (error) {
-      console.error('채팅 목록 로드 실패:', error)
+      if (request === generation.current) setFailed(true)
     } finally {
-      setLoading(false)
+      if (request === generation.current) setLoading(false)
     }
   }
 
   const stompClient = useRef<Client | null>(null);
 
   useEffect(() => {
+  let active=true
   if (isFocused && user) {
+    setConnected(false)
     fetchChatRooms();
     
     stompClient.current = new Client({
+      ...chatTransport,
       brokerURL: WS_URL,
-      onConnect: () => {
-        stompClient.current?.subscribe(`/sub/user/${user.id}/list`, () => {
-          fetchChatRooms(); 
-        });
+      beforeConnect: async (client) => {
+        const token = await readToken()
+        if (!token) throw new Error('Login required')
+        client.connectHeaders = { Authorization: 'Bearer ' + token }
       },
+      onConnect: () => {
+        if(!active)return
+        setConnected(true)
+        stompClient.current?.subscribe(`/sub/user/${user.id}/list`, () => {
+          if(active)void fetchChatRooms(true)
+        });
+        void fetchChatRooms(true)
+      },
+      onWebSocketClose:()=>{if(active)setConnected(false)},
     });
     stompClient.current.activate();
   }
 
   return () => {
+    active=false
+    generation.current++
     stompClient.current?.deactivate();
   };
 }, [isFocused, user]);
@@ -77,18 +101,18 @@ export default function ChatListScreen() {
         onPress={() => navigation.navigate('ChatRoom', { roomId: item.roomId, roomTitle: item.otherUserName })}
       >
         <View style={styles.avatar}>
-          <Ionicons name="person" size={24} color="#9ca3af" />
+          <Text style={{fontSize:20,fontWeight:'800',color:'#087567'}}>{item.otherUserName?.trim().charAt(0) || '·'}</Text>
         </View>
 
         <View style={styles.chatInfo}>
           <View style={styles.topRow}>
             <View style={styles.nameRow}>
-              <Text style={styles.userName}>{item.otherUserName}</Text>
+              <Text numberOfLines={1} style={styles.userName}>{item.otherUserName}</Text>
               <View style={[styles.badge, { backgroundColor: typeInfo.bg }]}>
                 <Text style={[styles.badgeText, { color: typeInfo.color }]}>{typeInfo.text}</Text>
               </View>
             </View>
-            <Text style={styles.timeText}>{item.lastMessageTime?.split('T')[0]}</Text>
+            <Text style={styles.timeText}>{item.lastMessageTime ? new Date(item.lastMessageTime).toLocaleString('ko-KR',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}) : ''}</Text>
           </View>
           
           <View style={styles.bottomRow}>
@@ -108,22 +132,32 @@ export default function ChatListScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
-      <View style={styles.header}>
-        <Text style={styles.headerTitle}>채팅</Text>
+      <View style={[styles.header,{flexDirection:'row',alignItems:'center',justifyContent:'space-between'}]}>
+        <View>
+          <Text style={styles.headerTitle}>대화 {chatRooms.length}</Text>
+          {connected && <Text style={{color:'#087567', fontSize:12}}>실시간 연결됨</Text>}
+        </View>
+        <TouchableOpacity accessibilityRole="button" accessibilityState={{selected:unreadOnly}}
+          onPress={()=>setUnreadOnly(v=>!v)} style={{backgroundColor:unreadOnly?'#087567':'#E1F5EF',borderRadius:18,paddingHorizontal:14,paddingVertical:12}}>
+          <Text accessibilityLiveRegion="polite" style={{color:unreadOnly?'white':'#087567',fontWeight:'700'}}>안 읽음 {unread}</Text>
+        </TouchableOpacity>
       </View>
+      {!connected&&!failed&&!loading&&<TouchableOpacity accessibilityRole="button" onPress={()=>fetchChatRooms(true)} style={{padding:14,backgroundColor:'#FFF5DE'}}>
+        <Text style={{color:'#745424'}}>실시간 연결 중 · 눌러서 목록 새로고침</Text>
+      </TouchableOpacity>}
       
-      {loading ? (
+      {failed ? <Retry onPress={() => fetchChatRooms()} /> : loading ? (
         <View style={{ flex: 1, justifyContent: 'center' }}>
-          <ActivityIndicator size="large" color="#4a90d9" />
+          <ActivityIndicator size="large" color="#087567" />
         </View>
       ) : (
         <FlatList
-          data={chatRooms}
+          data={unreadOnly?chatRooms.filter(r=>r.unreadCount>0):chatRooms}
           keyExtractor={(item) => item.roomId.toString()}
           renderItem={renderItem}
           contentContainerStyle={styles.listContainer}
           ListEmptyComponent={
-            <Text style={styles.emptyText}>참여 중인 대화가 없습니다.</Text>
+            <Text style={styles.emptyText}>{unreadOnly?'모두 읽었어요. 안 읽음 버튼을 다시 누르면 전체 대화가 보여요.':'매물이나 구인 글에서 대화를 시작해 보세요.'}</Text>
           }
         />
       )}
@@ -140,11 +174,11 @@ const styles = StyleSheet.create({
   avatar: { width: 50, height: 50, borderRadius: 25, backgroundColor: '#f3f4f6', alignItems: 'center', justifyContent: 'center', marginRight: 16 },
   chatInfo: { flex: 1, justifyContent: 'center' },
   topRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 },
-  nameRow: { flexDirection: 'row', alignItems: 'center' },
-  userName: { fontSize: 16, fontWeight: '700', color: '#111827', marginRight: 8 },
+  nameRow: { flex: 1, marginRight: 6, flexDirection: 'row', alignItems: 'center' },
+  userName: { flexShrink: 1, fontSize: 16, fontWeight: '700', color: '#111827', marginRight: 8 },
   badge: { paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 },
   badgeText: { fontSize: 11, fontWeight: '700' },
-  timeText: { fontSize: 12, color: '#9ca3af' },
+  timeText: { fontSize: 11, color: '#526B70' },
   bottomRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   lastMessage: { flex: 1, fontSize: 14, color: '#6b7280', marginRight: 16 },
   unreadBadge: { backgroundColor: '#ef4444', minWidth: 20, height: 20, borderRadius: 10, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },

@@ -18,6 +18,14 @@
       "bundleIdentifier": "com.hyun.campusroommate"
     },
     "android": {
+      "allowBackup": false,
+      "blockedPermissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.CAMERA",
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE"
+      ],
       "adaptiveIcon": {
         "backgroundColor": "#1d3461"
       },
@@ -31,6 +39,7 @@
     "scheme": "unihouse",
     "plugins": [
       "expo-font",
+      "expo-secure-store",
       "expo-sqlite",
       "@react-native-firebase/app",
       "@react-native-firebase/messaging",
@@ -42,11 +51,6 @@
           }
         }
       ]
-    ],
-    "extra": {
-      "eas": {
-        "projectId": "56b8cc5b-bbfd-4e0f-9996-f7251a21d03f"
-      }
-    }
+    ]
   }
 }

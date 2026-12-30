@@ -1,21 +1,23 @@
-import { useState, useEffect } from 'react'
-import { View, Text, ScrollView, TouchableOpacity, StyleSheet, Alert, ActivityIndicator } from 'react-native'
+import {Discussion} from '../../components/BoardLive'
+import {useFocusEffect} from '@react-navigation/native'
+import DealCheck from '../../components/DealCheck'
+import { SafetyActions } from '../../components/Safety'
+import { Cover } from '../../components/Campus'
+import { recordView } from '../../api/history'
+import { useState, useCallback } from 'react'
+import { View, Text, ScrollView, TouchableOpacity, StyleSheet, Alert, Platform, ActivityIndicator } from 'react-native'
 import { useRoute, useNavigation, RouteProp } from '@react-navigation/native'
 import { NativeStackNavigationProp } from '@react-navigation/native-stack'
-import { Ionicons } from '@expo/vector-icons'
+import Ionicons from '@expo/vector-icons/Ionicons'
 import api from '../../api/axios'
 import { useAuth } from '../../contexts/AuthContext'
 import { HouseStackParamList } from '../../navigation/AppNavigator'
+import * as Picker from 'expo-image-picker'
+import {uploadVideo} from '../../api/video'
+import VideoPlayer from '../../components/VideoPlayer'
 
-const COLORS = { navy: '#1d3461', blue: '#4a90d9', light: '#e8f0fb' }
+const COLORS = { navy: '#104C49', blue: '#087567', light: '#DDF4E9' }
 
-const TYPE_BG_COLOR: Record<string, string> = {
-  '원룸': '#4a90d9',
-  '투룸': '#4ade80',
-  '오피스텔': '#a78bfa',
-  '아파트': '#fb923c',
-  '빌라': '#2dd4bf',
-}
 
 interface Listing {
   id: number
@@ -29,10 +31,14 @@ interface Listing {
   availableFrom: string
   description: string
   userId: number
+  campusVerified?: boolean
   userName: string
   createdAt: string
   likeCount?: number
   isLiked?: boolean
+  hasPhoto?: boolean
+  videoUrl?: string
+  videoStatus?: string
 }
 
 type RouteProps = RouteProp<HouseStackParamList, 'HouseDetail'>
@@ -45,30 +51,77 @@ export default function HouseDetailScreen() {
   const { id } = route.params
   const [listing, setListing] = useState<Listing | null>(null)
 
+  const [checking, setChecking] = useState(false)
+  const [videoNote, setVideoNote] = useState("")
+  async function changeVideo(remove:boolean) {
+    if(checking) return
+    setChecking(true)
+    setVideoNote('')
+    try {
+      if(remove) await api.delete('/api/houses/'+id+'/video')
+      else {
+        const file=await Picker.launchImageLibraryAsync({mediaTypes:['videos']})
+        if(file.canceled) return
+        await uploadVideo(id,file.assets[0].uri,setVideoNote)
+      }
+    } catch {
+      setVideoNote(remove?'영상을 삭제하지 못했어요.':'업로드를 확인하지 못했어요. 50 MiB 이하의 MP4인지 확인해 주세요.')
+    } finally {
+      try {setListing((await api.get('/api/houses/'+id)).data)}
+      catch {setVideoNote('매물을 다시 열어 상태를 확인해 주세요.')}
+      setChecking(false)
+    }
+  }
+  function confirmRemoval(){
+    const question='매물은 유지하고 영상만 삭제할까요?'
+    if(Platform.OS==='web'){if(window.confirm(question)) void changeVideo(true);return}
+    Alert.alert('영상 삭제',question,[{text:'취소',style:'cancel'},{text:'삭제',style:'destructive',onPress:()=>void changeVideo(true)}])
+  }
+  async function refreshVideo() {
+    setChecking(true)
+    try {
+      const result = await api.post("/api/houses/" + id + "/video-refresh")
+      if (result.data === "COMPLETED") {setVideoNote("");setListing((await api.get("/api/houses/" + id)).data)}
+      else setVideoNote("아직 재생할 수 없어요. 잠시 후 다시 확인해 주세요.")
+    } catch { setVideoNote("영상 상태를 확인할 수 없어요.") }
+    finally { setChecking(false) }
+  }
+  const [saving, setSaving] = useState(false)
+  const [likeError, setLikeError] = useState(false)
   const [isLiked, setIsLiked] = useState(false)
   const [likeCount, setLikeCount] = useState(0)
 
-  useEffect(() => {
+  useFocusEffect(useCallback(() => {
+    let active = true
     api.get(`/api/houses/${id}`)
       .then((res) => {
+        if (!active) return
+        if (user) void recordView(user.id, res.data.id).catch(() => {})
         setListing(res.data)
         setLikeCount(res.data.likeCount || 0)
         setIsLiked(res.data.isLiked || false)
   })
-      .catch(() => navigation.goBack())
-  }, [id])
+      .catch(() => { if (active) navigation.goBack() })
+    return () => { active = false }
+  }, [id, user?.id,navigation]))
 
   const handleDelete = () => {
-    Alert.alert('삭제', '정말 삭제하시겠습니까?', [
+    async function remove() {
+      try {
+        await api.delete('/api/houses/' + id)
+        navigation.goBack()
+      } catch {
+        if (Platform.OS === 'web') window.alert('매물을 삭제하지 못했어요.')
+        else Alert.alert('매물을 삭제하지 못했어요.')
+      }
+    }
+    if (Platform.OS === 'web') {
+      if (window.confirm('이 매물을 삭제할까요?')) void remove()
+      return
+    }
+    Alert.alert('매물 삭제', '이 매물을 삭제할까요?', [
       { text: '취소', style: 'cancel' },
-      {
-        text: '삭제',
-        style: 'destructive',
-        onPress: async () => {
-          await api.delete(`/api/houses/${id}`)
-          navigation.goBack()
-        },
-      },
+      { text: '삭제', style: 'destructive', onPress: remove },
     ])
   }
 
@@ -77,33 +130,28 @@ export default function HouseDetailScreen() {
       Alert.alert('알림', '로그인 후 찜하기 기능을 사용할 수 있습니다.')
       return
     }
+    if (saving) return
+    setSaving(true)
+    setLikeError(false)
     try {
-      const newIsLiked = !isLiked
-      setIsLiked(newIsLiked)
-      setLikeCount((prev) => newIsLiked ? prev + 1 : prev - 1)
-
-      const res = await api.post(`/api/houses/${id}/like`)
-      
-      if (res.data !== newIsLiked) {
-        setIsLiked(res.data)
-        setLikeCount((prev) => res.data ? prev + 1 : prev - 1)
-      }
-    } catch (error) {
-      console.error('찜하기 실패:', error)
-      setIsLiked(!isLiked)
-      setLikeCount((prev) => isLiked ? prev + 1 : prev - 1)
+      const { data } = await api.post<boolean>('/api/houses/' + id + '/like')
+      if (data !== isLiked) setLikeCount(Math.max(0, likeCount + (data ? 1 : -1)))
+      setIsLiked(data)
+    } catch {
+      setLikeError(true)
+    } finally {
+      setSaving(false)
     }
   }
 
   const handleContact = async () => {
-    console.log('버튼이 눌렸습니다');
+
 
     if (!user) {
       Alert.alert('알림', '로그인 후 이용 가능합니다.')
       return
     }
-    const sellerId = listing?.userId; 
-    console.log('현재 로그인 유저 ID:', user.id, '작성자 ID:', sellerId);
+
 
     if (user.id === listing?.userId) {
       Alert.alert('알림', '자신이 올린 매물에는 연락할 수 없습니다.')
@@ -111,7 +159,7 @@ export default function HouseDetailScreen() {
     }
 
     try {
-      console.log('백엔드로 방 생성 요청 보냄');
+
       const reqData = {
         postId: listing?.id,
         postType: 'HOUSE',
@@ -119,13 +167,13 @@ export default function HouseDetailScreen() {
       }
       const res = await api.post('/api/chats/room', reqData)
       const roomId = res.data
-      console.log('4. 방 생성 성공! 방 번호:', res.data);
+
       navigation.navigate('ChatRoom', { 
         roomId: roomId, 
         roomTitle: listing?.title
       })
     } catch (error) {
-      console.error('채팅방 입장 실패:', error)
+      console.warn('채팅방 입장 실패:')
       Alert.alert('오류', '채팅방에 입장할 수 없습니다.')
     }
   }
@@ -139,21 +187,26 @@ export default function HouseDetailScreen() {
   }
 
   const isOwner = user && user.id === listing.userId
-  const bannerColor = TYPE_BG_COLOR[listing.houseType] ?? COLORS.blue
 
 return (
     <View style={styles.container}> 
       <ScrollView showsVerticalScrollIndicator={false}>
-        <View style={[styles.banner, { backgroundColor: bannerColor }]}>
-          <Text style={styles.bannerEmoji}>🏠</Text>
-          {listing.houseType && (
-            <View style={styles.typeBadge}>
-              <Text style={styles.typeBadgeText}>{listing.houseType}</Text>
-            </View>
-          )}
-        </View>
-
+        {(listing.hasPhoto || !listing.videoUrl) && <Cover id={listing.id} hasPhoto={listing.hasPhoto} height={240}/>}
+        {isOwner && listing.videoStatus === "PROCESSING" && process.env.EXPO_PUBLIC_VIDEO_ENABLED === "true" &&
+          <TouchableOpacity accessibilityRole="button" disabled={checking} onPress={refreshVideo} style={{padding:16}}>
+            <Text style={{color:"#086458",fontWeight:"700"}}>{checking ? "확인 중…" : "영상 변환 상태 확인"}</Text>
+          </TouchableOpacity>}
+          {isOwner && process.env.EXPO_PUBLIC_VIDEO_ENABLED==='true' && <View style={{paddingHorizontal:16}}>
+            <TouchableOpacity accessibilityRole="button" disabled={checking}
+              onPress={()=>listing.videoUrl || listing.videoStatus==='PROCESSING'?confirmRemoval():void changeVideo(false)}
+              style={{minHeight:44,justifyContent:'center'}}>
+              <Text style={{fontWeight:'700',color:COLORS.navy}}>{listing.videoUrl?'영상 삭제':listing.videoStatus==='PROCESSING'?'업로드 취소 및 영상 삭제':'영상 추가 · MP4 최대 50 MiB'}</Text>
+            </TouchableOpacity>
+            {!!videoNote && <Text accessibilityLiveRegion="polite">{videoNote}</Text>}
+          </View>}
+        {listing.videoUrl && <VideoPlayer url={listing.videoUrl}/>}
         <View style={styles.content}>
+          {!!listing.houseType && <Text style={{color:'#087567',fontWeight:'700'}}>{listing.houseType}</Text>}
           <View style={styles.titleRow}>
             <Text style={styles.title}>{listing.title}</Text>
             {isOwner && (
@@ -163,7 +216,7 @@ return (
             )}
           </View>
           <Text style={styles.meta}>
-            {listing.userName} · {listing.createdAt && new Date(listing.createdAt).toLocaleDateString('ko-KR')}
+            {listing.userName}{listing.campusVerified?'  ✓ 학교 이메일 인증':''} · {listing.createdAt && new Date(listing.createdAt).toLocaleDateString('ko-KR')}
           </Text>
 
           <View style={styles.infoCard}>
@@ -213,36 +266,30 @@ return (
             </View>
           </View>
         </View>
-      </ScrollView>
+        {!isOwner && <DealCheck key={listing.id}/>}
+        <Discussion key={id} board="houses" id={id} update={v=>{setListing(v);setLikeCount(v.likeCount||0);setIsLiked(!!v.isLiked)}} removed={()=>{if(navigation.isFocused())navigation.goBack()}}/>
+      {!isOwner && <SafetyActions kind="HOUSE" id={listing.id} />}
+    </ScrollView>
 
+      {likeError && <Text accessibilityRole="alert" style={{textAlign:'center', color:'#ac2535'}}>관심 매물을 저장하지 못했어요. 다시 시도해 주세요.</Text>}
       <View style={styles.bottomBar}>
-        <TouchableOpacity style={styles.likeBtn} onPress={toggleLike} activeOpacity={0.7}>
-          <Ionicons name={isLiked ? "heart" : "heart-outline"} size={28} color={isLiked ? "#ef4444" : "#9ca3af"} />
+        <TouchableOpacity disabled={saving} accessibilityRole="button" accessibilityLabel={isLiked ? "관심 매물 해제" : "관심 매물 저장"} style={styles.likeBtn} onPress={toggleLike} activeOpacity={0.7}>
+          <Ionicons name={isLiked ? "heart" : "heart-outline"} size={28} color={isLiked ? "#ef4444" : "#536B70"} />
           <Text style={styles.likeCount}>{likeCount}</Text>
         </TouchableOpacity>
         
-        <TouchableOpacity style={styles.contactBtn} activeOpacity={0.8} onPress={handleContact}>
+        {!isOwner && <TouchableOpacity style={styles.contactBtn} activeOpacity={0.8} onPress={handleContact}>
           <Text style={styles.contactBtnText}>작성자에게 연락하기</Text>
-        </TouchableOpacity>
+        </TouchableOpacity>}
       </View>
     </View>
   )
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#f9fafb' },
+  container: { flex: 1, backgroundColor: '#F5F8F7' },
   loadingContainer: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  banner: {
-    height: 200, alignItems: 'center', justifyContent: 'center',
-  },
-  bannerEmoji: { fontSize: 72 },
-  typeBadge: {
-    position: 'absolute', bottom: 12, left: 16,
-    backgroundColor: 'rgba(255,255,255,0.9)',
-    paddingHorizontal: 10, paddingVertical: 4, borderRadius: 20,
-  },
-  typeBadgeText: { fontSize: 12, fontWeight: '700', color: COLORS.navy },
-  content: { padding: 16 },
+  content: { padding: 18 },
   titleRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, marginBottom: 4 },
   title: { flex: 1, fontSize: 20, fontWeight: '700', color: '#111827' },
   deleteBtn: {
@@ -250,26 +297,26 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8,
   },
   deleteBtnText: { fontSize: 12, color: '#ef4444' },
-  meta: { fontSize: 13, color: '#9ca3af', marginBottom: 16 },
+  meta: { fontSize: 13, color: '#536B70', marginBottom: 16 },
   infoCard: {
     backgroundColor: COLORS.light,
     borderRadius: 12, padding: 16, marginBottom: 16,
     flexDirection: 'row', flexWrap: 'wrap', gap: 16,
-    borderWidth: 1, borderColor: '#bfdbfe',
+    borderWidth: 1, borderColor: '#BDE3D1',
   },
   infoItem: { minWidth: '40%' },
-  infoLabel: { fontSize: 11, color: '#9ca3af', marginBottom: 2 },
+  infoLabel: { fontSize: 11, color: '#536B70', marginBottom: 2 },
   infoValueLg: { fontSize: 20, fontWeight: '700', color: COLORS.navy },
   infoValue: { fontSize: 15, fontWeight: '600', color: '#374151' },
   addressRow: {
     flexDirection: 'row', alignItems: 'center', gap: 8,
-    backgroundColor: '#f9fafb', borderRadius: 8, padding: 12, marginBottom: 16,
+    backgroundColor: '#F5F8F7', borderRadius: 8, padding: 12, marginBottom: 16,
     borderWidth: 1, borderColor: '#f3f4f6',
   },
   addressText: { fontSize: 13, color: '#4b5563', flex: 1 },
   descSection: { marginBottom: 32 },
   descLabel: { fontSize: 13, fontWeight: '700', color: COLORS.navy, marginBottom: 8 },
-  descBox: { backgroundColor: '#f9fafb', borderRadius: 12, padding: 14 },
+  descBox: { backgroundColor: '#F5F8F7', borderRadius: 12, padding: 14 },
   descText: { fontSize: 13, color: '#374151', lineHeight: 20 },
 
   bottomBar: { flexDirection: 'row', alignItems: 'center', padding: 16, paddingBottom: 24, backgroundColor: '#fff', borderTopWidth: 1, borderTopColor: '#e5e7eb' },

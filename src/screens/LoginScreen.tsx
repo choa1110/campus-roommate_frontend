@@ -1,112 +1,140 @@
-import { View, Text, TouchableOpacity, StyleSheet, Alert, Platform } from 'react-native'
-import * as WebBrowser from 'expo-web-browser'
-import * as Linking from 'expo-linking'
-import { useState, useEffect } from 'react'
-import { Ionicons } from '@expo/vector-icons'
-import { useAuth } from '../contexts/AuthContext'
+import { View, Text, TouchableOpacity, StyleSheet, ActivityIndicator, Platform, ScrollView } from 'react-native'
+import Policies from '../components/Policies'
+import { startLogin } from '../api/signIn'
+import { useEffect, useRef, useState } from 'react'
+import { AppState } from 'react-native'
 import { BACKEND_URL } from '../api/axios'
-
-WebBrowser.maybeCompleteAuthSession()
-
+import { prepareLogin, waitForLogin } from '../api/loginReady'
+import Ionicons from '@expo/vector-icons/Ionicons'
+import { useAuth } from '../contexts/AuthContext'
 const COLORS = {
-  navy: '#1d3461',
-  blue: '#4a90d9',
-  light: '#e8f0fb',
+  navy: '#104C49',
+  blue: '#087567',
+  light: '#DDF4E9',
 }
 
 export default function LoginScreen() {
-  const { login } = useAuth()
-  
+  const { login, error } = useAuth()
   const [keepLoggedIn, setKeepLoggedIn] = useState(false)
-
-  const redirectUri = Linking.createURL('oauth2/callback')
-
+  const [eligible, setEligible] = useState(false)
+  const needsConfirmation = Platform.OS !== 'web' && !eligible
+  const [busy, setBusy] = useState(false)
+  const [connecting, setConnecting] = useState(false)
+  const [seconds, setSeconds] = useState(0)
   useEffect(() => {
-    const subscription = Linking.addEventListener('url', ({ url }) => {
-      const parsed = Linking.parse(url)
-      const token = parsed.queryParams?.token
-      if (token && typeof token === 'string') {
-        login(token, keepLoggedIn) 
-      }
-    })
-    return () => subscription.remove()
-  }, [keepLoggedIn])
+    if (!connecting) return
+    const started = Date.now()
+    const timer = setInterval(() => setSeconds(Math.floor((Date.now() - started) / 1000)), 1000)
+    return () => clearInterval(timer)
+  }, [connecting])
+  const attempt = useRef(0)
+  useEffect(() => {
+    if(Platform.OS!=='web' && AppState.currentState!=='background')void prepareLogin(BACKEND_URL)
+    return () => { attempt.current++ }
+  }, [])
+  const [failure, setFailure] = useState<string | null>(null)
 
   const handleGoogleLogin = async () => {
-    console.log("[프론트] 백엔드에 보낼 리다이렉트 주소:", redirectUri);
+    if (busy || needsConfirmation) return
+    const id = ++attempt.current
+    setBusy(true)
+    setFailure(null)
     try {
-      if (Platform.OS === 'web') {
-        window.sessionStorage.setItem('keepLoggedIn', keepLoggedIn ? 'true' : 'false')
-        
-        window.location.href = `${BACKEND_URL}/oauth2/authorization/google`
-        
-      } else {
-        const authUrl = `${BACKEND_URL}/oauth2/authorization/google?redirect_uri=${encodeURIComponent(redirectUri)}`
-        const result = await WebBrowser.openAuthSessionAsync(authUrl, redirectUri)
-        
-        console.log("🛠️ WebBrowser 결과 타입:", result.type);
-        if (result.type === 'success' && result.url) {
-          console.log("수신된 전체 URL:", result.url);
-          const parsed = Linking.parse(result.url)
-          const token = parsed.queryParams?.token
-          if (token && typeof token === 'string') {
-             login(token, keepLoggedIn)
-          }
-        }
+      if (Platform.OS !== 'web') {
+        setSeconds(0)
+        setConnecting(true)
+        const result = await waitForLogin(BACKEND_URL, () => attempt.current !== id)
+        if (attempt.current !== id) return
+        setConnecting(false)
+        if (result === 'closed') return setFailure('지금은 비공개 테스트가 닫혀 있어요.')
+        if (result !== 'ready') return setFailure('서버 연결이 지연되고 있어요. 잠시 후 다시 시도해 주세요.')
+        if (AppState.currentState !== 'active') return setFailure('앱으로 돌아와 로그인 버튼을 다시 눌러 주세요.')
       }
+      const token = await startLogin()
+      if (token) await login(token, keepLoggedIn)
     } catch {
-      Alert.alert('오류', '로그인 중 오류가 발생했습니다.')
+      setFailure('로그인하지 못했어요. 연결을 확인하고 다시 시도해 주세요.')
+    } finally {
+      if (attempt.current === id) {
+        setConnecting(false)
+        setBusy(false)
+      }
     }
   }
 
   return (
-    <View style={styles.container}>
+    <ScrollView contentContainerStyle={styles.container}>
       <View style={styles.logoArea}>
         <View style={styles.iconWrapper}>
           <Ionicons name="home" size={48} color={COLORS.navy} />
         </View>
         <Text style={styles.logoText}>UniHouse</Text>
-        <Text style={styles.tagline}>대학생을 위한 캠퍼스 주변 부동산 플랫폼</Text>
+        <Text style={styles.tagline}>우리 학교 근처에서 집과 룸메이트를 찾아보세요</Text>
       </View>
 
       <View style={styles.card}>
         <Text style={styles.cardTitle}>로그인</Text>
+        {Platform.OS !== 'web' && <>
+          <Text style={styles.notice}>초대받은 가천대 Google 계정으로 로그인하고 같은 주소로 인증하세요. 운영자는 기존 Gmail로 로그인하세요.</Text>
+          <TouchableOpacity accessibilityRole="checkbox" accessibilityState={{ checked: eligible }}
+            disabled={busy} style={styles.checkboxRow} onPress={() => setEligible(value => !value)}>
+            <Ionicons name={eligible ? 'checkbox' : 'square-outline'} size={22}
+              color={eligible ? COLORS.blue : '#64748b'} />
+            <Text style={styles.checkboxText}>만 19세 이상 대학생입니다.</Text>
+          </TouchableOpacity>
+        </>}
 
-        <TouchableOpacity 
+        {Platform.OS !== 'web' && <TouchableOpacity
+          accessibilityRole="checkbox"
+          accessibilityState={{ checked: keepLoggedIn }}
+          disabled={busy}
           style={styles.checkboxRow}
           onPress={() => setKeepLoggedIn(!keepLoggedIn)}
           activeOpacity={0.7}
         >
-          <Ionicons 
-            name={keepLoggedIn ? "checkbox" : "square-outline"} 
-            size={22} 
-            color={keepLoggedIn ? COLORS.blue : "#9ca3af"} 
+          <Ionicons
+            name={keepLoggedIn ? "checkbox" : "square-outline"}
+            size={22}
+            color={keepLoggedIn ? COLORS.blue : "#9ca3af"}
           />
           <Text style={styles.checkboxText}>로그인 상태 유지</Text>
-        </TouchableOpacity>
+        </TouchableOpacity>}
 
-        <TouchableOpacity style={styles.googleBtn} onPress={handleGoogleLogin} activeOpacity={0.8}>
-          <Ionicons name="logo-google" size={20} color="#DB4437" />
-          <Text style={styles.googleBtnText}>Google 계정으로 로그인</Text>
+        {!busy && (failure || error) && <Text accessibilityRole="alert" style={styles.error}>{failure || error}</Text>}
+        <TouchableOpacity accessibilityRole="button" disabled={busy || needsConfirmation}
+          accessibilityState={{ busy, disabled: busy || needsConfirmation }}
+          style={[styles.googleBtn, needsConfirmation && { opacity: 0.55 }]} onPress={handleGoogleLogin} activeOpacity={0.8}>
+          {busy ? <ActivityIndicator color={COLORS.navy} /> : <Ionicons name="logo-google" size={20} color="#DB4437" />}
+          <Text style={styles.googleBtnText}>{connecting ? `서버 연결 중 · ${seconds}초` : busy ? '로그인 중…' : 'Google 계정으로 로그인'}</Text>
         </TouchableOpacity>
+        {connecting && <>
+          <Text accessibilityLiveRegion="polite" style={styles.notice}>{seconds < 10 ? '준비되면 Google 로그인 화면이 열려요.' : seconds < 90 ? '서버를 깨우고 있어요. 이 화면을 열어 두세요.' : '첫 연결에 몇 분 걸릴 수 있어요. 자동으로 다시 확인하고 있어요.'}</Text>
+          <TouchableOpacity accessibilityRole="button" onPress={() => {
+            attempt.current++
+            setConnecting(false)
+            setBusy(false)
+          }}><Text style={styles.notice}>연결 취소</Text></TouchableOpacity>
+        </>}
 
         <Text style={styles.notice}>
-          로그인 시 매물 등록, 룸메이트 구인 글 작성 등{'\n'}모든 서비스를 이용할 수 있습니다.
+          {Platform.OS === 'web' ? '이 탭을 닫으면 로그인이 종료돼요.' : '공용 기기에서는 로그인 상태 유지를 꺼 주세요.'}
         </Text>
       </View>
 
+      <Policies />
       <View style={styles.colorBar}>
         <View style={[styles.colorBarSegment, { backgroundColor: COLORS.navy }]} />
         <View style={[styles.colorBarSegment, { backgroundColor: COLORS.blue }]} />
         <View style={[styles.colorBarSegment, { backgroundColor: COLORS.blue, opacity: 0.4 }]} />
       </View>
-    </View>
+    </ScrollView>
   )
 }
 
 const styles = StyleSheet.create({
   container: {
-    flex: 1,
+    flexGrow: 1,
+    paddingVertical: 36,
     backgroundColor: COLORS.light,
     alignItems: 'center',
     justifyContent: 'center',
@@ -142,7 +170,9 @@ const styles = StyleSheet.create({
     color: '#6b7280',
     textAlign: 'center',
   },
+  error: { color: '#a32020', textAlign: 'center', marginBottom: 16 },
   card: {
+    maxWidth: 420,
     width: '100%',
     backgroundColor: '#fff',
     borderRadius: 20,
@@ -161,7 +191,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginBottom: 20,
   },
-  
+
   checkboxRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -193,7 +223,7 @@ const styles = StyleSheet.create({
   },
   notice: {
     fontSize: 12,
-    color: '#9ca3af',
+    color: '#536277',
     textAlign: 'center',
     lineHeight: 18,
   },
